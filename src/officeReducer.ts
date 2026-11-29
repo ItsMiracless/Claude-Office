@@ -74,7 +74,7 @@ import { isSignalKind, signalFamily, signalOutcome, signalWhere, SCENE_MS } from
 import { clientLabel } from './tools'
 import { t, list } from './i18n'
 import {
-  isIdleStaff, staffMember, staffAgentId, staffWorkSpot, pickStaffActivity, staffDwellMs, staffSettledState,
+  isIdleStaff, staffMember, staffAgentId, staffForProject, staffWorkSpot, pickStaffActivity, staffDwellMs, staffSettledState,
   type StaffKind, type StaffMember,
 } from './residentStaff'
 
@@ -536,7 +536,9 @@ function spawnAgent(state: OfficeState, raw: SpawnFields, env: OfficeEnv, announ
   const busy = member ? state.agents.find(a => a.staffType === member.agentType) : undefined
   if (busy) {
     const runs = [...(busy.runs ?? [busy.id]), id]
-    return { state: { ...state, agents: state.agents.map(a => (a.id === busy.id ? { ...a, runs, task: raw.task ?? a.task, sessionId: raw.sessionId ?? a.sessionId, project: raw.project ?? a.project } : a)) }, effects: [] }
+    // Why: one playing a main session (ensureClaude) keeps that session and project
+    const own = isMainAgent(busy) ? {} : { sessionId: raw.sessionId ?? busy.sessionId, project: raw.project ?? busy.project }
+    return { state: { ...state, agents: state.agents.map(a => (a.id === busy.id ? { ...a, runs, task: raw.task ?? a.task, ...own } : a)) }, effects: [] }
   }
   // A staffed office seats only its staff: a generic subagent gets no stranger's character (the chat still shows it)
   if (raw.agentType && state.agents.some(a => a.staffType)) return { state, effects: [] }
@@ -665,6 +667,24 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
  * agent's id and, where it stands, goes back to its office routine.
  */
 function releaseStaff(state: OfficeState, agent: Agent, member: StaffMember, effects: OfficeEffect[], env: OfficeEnv): OfficeResult {
+  // A main session it played has left while its own subagent runs still work: it stays at work for them
+  const left = isMainAgent(agent) ? agent.runs?.filter(r => r !== agent.id) : undefined
+  if (left?.length) {
+    const id = left[0]
+    const worker: Agent = {
+      ...agent, id, runs: left.length > 1 ? left : undefined,
+      mainState: undefined, mains: undefined, needsYou: undefined, waitingOn: undefined, sessionId: undefined, project: undefined,
+    }
+    return {
+      state: {
+        ...state,
+        agents: state.agents.map(a => (a.id === agent.id ? worker : a)),
+        lobby: state.lobby.map(x => (x === agent.id ? id : x)),
+        meta: { ...without(state.meta, agent.id), [id]: state.meta[agent.id] ?? newMeta(env.now) },
+      },
+      effects: [],
+    }
+  }
   const sid = staffAgentId(member.agentType)
   const here = { ...agent.position }
   const back: Agent = {
@@ -674,6 +694,10 @@ function releaseStaff(state: OfficeState, agent: Agent, member: StaffMember, eff
     state: 'idle',
     task: member.title,
     statusText: t('ui.staff.offDuty'),
+    mainState: undefined,
+    mains: undefined,
+    needsYou: undefined,
+    waitingOn: undefined,
     sessionId: undefined,
     project: undefined,
     unread: undefined,
@@ -943,11 +967,13 @@ function mainCount(state: OfficeState): number {
 
 /** A chat line from a session's Claude; "Claude · <project>" once several terminals are open */
 function claudeMsg(state: OfficeState, claude: Agent, text: string, tag?: 'prompt' | 'reply'): OfficeEffect {
-  const cfg = cfgFor(CLAUDE_ROLE)
+  // A staff member playing the session (ensureClaude) speaks as itself
+  const role = claude.staffType ? claude.role : CLAUDE_ROLE
+  const cfg = cfgFor(role)
   // Why the session's own name: another AI tool's character (codex:…) speaks as that tool
-  const name = clientLabel(claude.sessionId) ?? cfg.title
+  const name = claude.staffType ? claude.name : clientLabel(claude.sessionId) ?? cfg.title
   const sender = mainCount(state) > 1 && claude.project ? `${name} · ${claude.project}` : name
-  return { kind: 'msg', sender, role: CLAUDE_ROLE, color: cfg.color, text, agentId: claude.id, ...(tag ? { tag } : {}) }
+  return { kind: 'msg', sender, role, color: cfg.color, text, agentId: claude.id, ...(tag ? { tag } : {}) }
 }
 
 interface MainPatch {
@@ -1053,6 +1079,21 @@ function ensureClaude(state: OfficeState, sessionId: string, info: SessionFields
     let joined = showTop(state, mate.id, mains, env)
     if (info.main) joined = applySession(joined, sessionId, fromServerMain(info.main), env)
     return { state: joined, effects: [], created: false }
+  }
+
+  // A project mapped to a resident staff member (claude-workspace: Elaine): that member plays the session
+  const member = staffForProject(project)
+  const idle = member && state.agents.find(a => a.id === staffAgentId(member.agentType))
+  if (member && idle && project) {
+    const r = claimStaff(state, idle, member, {
+      id, sessionId, project, model: info.model,
+      task: `${member.title ?? member.name} · ${project}`,
+      statusText: t('ui.office.clockedIn'),
+    }, env, false)
+    let next = r.state
+    if (info.main) next = applyMain(next, id, fromServerMain(info.main), env)
+    const lead = next.agents.find(a => a.id === id)!
+    return { state: next, effects: [...r.effects, claudeMsg(next, lead, t('ui.office.clockedInProject', { project }))], created: true }
   }
 
   const existing = state.agents.find(a => a.id === id)

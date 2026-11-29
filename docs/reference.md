@@ -431,6 +431,10 @@ Configure it in `office.config.json` (read by the server on every page load, `GE
 
 switches it off; `"staff": [ { "agentType": "my-agent", "name": "Ana", "title": "Research", "role": "architect-reviewer" } ]` (or `{ "members": [...] }`) replaces the roster.
 
+**A staff member can wear its own sprite.** `"sprite": "employee-2"` draws it with that character base instead of its role's (`src/config.ts` `ROLE_TO_CHAR`); only the bases the office has art for are accepted (`STAFF_SPRITES` in `shared/staff.js`), anything else is ignored. The role still picks its desk, colour and chat avatar.
+
+**A staff member can play a project's main session.** Give it `"mainSessionProjects": ["my-repo"]` (the default roster maps `claude-workspace` to Elaine): a hooked session of that project gets no Claude of its own. The member's character takes the session's id (`main-<sessionId>`) and carries it like a Claude would: typing, the nap after a turn, ✋ needs-you, API errors, the boss's shout and its "!", and the chat lines in its own name. The session pill is labelled with the member's name. When the last session of that project leaves, the member goes back to its routine. Other projects still get their own Claude, and so does the mapped project when the roster is switched off or the member is busy as a subagent when the session starts.
+
 ## Rooms
 
 The building is five places in a star (`src/rooms.ts`): the **office**, whose one door opens onto a **corridor**, and a **meeting room**, a **server room** and a **lunch room**, each one door off that corridor. Every room is the same isometric box as the office. The corridor has the lift and the meeting room's door on its left wall, and along its right wall the manager's door (a nameplate, decoration only: no room is behind it, the boss keeps his desk in the office), the server room, the lunch room and, at the far end, the office.

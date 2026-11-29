@@ -122,7 +122,7 @@ function describe(h: HealthState, v: HookVerdict, now: number, c: StripCounts): 
   if (s) {
     lines.push(t('ui.strip.tip.counts', { sessions: s.sessions, agents: s.agents, clients: s.clients }))
     if (c.notHooked.length > 0) {
-      lines.push(t('ui.strip.tip.notHooked', { count: c.notHooked.length, names: c.notHooked.map(pillLabel).join(', '), command: INSTALL_CMD }))
+      lines.push(t('ui.strip.tip.notHooked', { count: c.notHooked.length, names: c.notHooked.map(s => pillLabel(s)).join(', '), command: INSTALL_CMD }))
     }
     if (c.needYou.length > 0) {
       lines.push(t('ui.strip.tip.waitingOnYou'))
