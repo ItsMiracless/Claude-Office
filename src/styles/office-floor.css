@@ -1,0 +1,53 @@
+/* office-floor.css - the code-drawn office floor plan (src/components/OfficeFloor.tsx) */
+
+.office-floor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+/* The chips: over the desks of the row in front, under speech bubbles and the inspector */
+.office-floor.office-floor-labels { z-index: 100; }
+
+.office-floor .of-night,
+.office-floor .of-night-ground { fill: #0E1630; transition: opacity 1.2s ease; }
+.office-floor .of-lamps { transition: opacity 1.2s ease; mix-blend-mode: screen; }
+
+.office-floor .of-title {
+  font: 800 44px/1 'Inter', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.22em;
+  fill: #1E2430;
+}
+.office-floor .of-subtitle {
+  font: 600 19px/1 'Inter', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.24em;
+  fill: #6B6F78;
+}
+
+.office-floor .of-chip-box {
+  fill: #FFFFFF;
+  stroke: rgba(30, 36, 48, 0.10);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 3px 4px rgba(30, 36, 48, 0.16));
+}
+.office-floor .of-chip-text {
+  font: 700 17px/1 'Inter', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  fill: #1E2430;
+}
+
+/* The pixel sprites stand on the plan a little smaller than in the painted
+   office (floorPlan.ts SPRITE_SCALE), scaled about their feet */
+.room-container.floorplan .character-wrapper,
+.room-container.floorplan .furniture-item:not(.hotspot) {
+  scale: var(--fp-scale, 1);
+  /* Why 0 0: the scale applies before the translate(-50%, -100%) that stands the
+     sprite on its point, so scaling about the box corner keeps the feet there */
+  transform-origin: 0 0;
+}
+
+/* Night: the header stays legible on the dark ground */
+.room-container.floorplan.night .office-floor .of-title { fill: #E8ECF4; }
+.room-container.floorplan.night .office-floor .of-subtitle { fill: #9AA3B5; }

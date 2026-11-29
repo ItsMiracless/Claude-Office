@@ -14,7 +14,7 @@ import {
 } from '../src/officeReducer'
 import {
   initialStaff, isIdleStaff, staffAgentId, getStaffRoster, setStaffRoster, pickStaffActivity, staffLabel,
-  STAFF_DESK_RESERVE, WHITEBOARD_SPOT,
+  STAFF_DESK_RESERVE, WHITEBOARD_SPOT, staffMember, staffWorkSpot, createStaffAgent,
 } from '../src/residentStaff'
 import { staffRoster } from '../shared/staff.js'
 import { staffFromConfig, defaultStaff } from '../server/config.js'
@@ -184,7 +184,8 @@ describe('called in, then back to the routine', () => {
     expect(r.state.agents.some(a => a.id === rega.id)).toBe(false)
     const worker = r.state.agents.find(a => a.id === 'agent-pajak-riset-regulasi')!
     expect(worker).toMatchObject({ name: 'Ricky', role: 'architect-reviewer', staffType: 'pajak-riset-regulasi', task: 'Cari dasar hukum PPN', sessionId: 's1' })
-    expect(worker.assignedSpotId).toMatch(/^spot-/)
+    // At its own desk in the Pajak pod (src/floorPlan.ts)
+    expect(worker.assignedSpotId).toBe('desk-pajak-riset-regulasi')
     expect(worker.position).toEqual(rega.position)
 
     let s = run(r.state, 5, now => env({ now }), 1000, 1000)
@@ -301,17 +302,24 @@ describe('called in, then back to the routine', () => {
     expect(r.state.agents.some(a => a.id === staffAgentId('pajak-riset-regulasi'))).toBe(false)
   })
 
-  it('the team lead works by the meeting room whiteboard when that room is open, else at a desk', () => {
+  it('the team lead works at her desk in the manager\'s room; by the meeting room whiteboard only when that desk is taken', () => {
     const open = reduceOffice(office(ALL_ROOMS), spawn('elaine'), env({ openRooms: ALL_ROOMS })).state
-    expect(open.agents.find(a => a.id === 'agent-elaine')).toMatchObject({ assignedRoom: 'meeting-room', assignedSpotId: WHITEBOARD_SPOT })
+    expect(open.agents.find(a => a.id === 'agent-elaine')).toMatchObject({ assignedRoom: 'main-office', assignedSpotId: 'desk-elaine' })
     const closed = reduceOffice(office(), spawn('elaine'), env()).state
-    expect(closed.agents.find(a => a.id === 'agent-elaine')!.assignedSpotId).toMatch(/^spot-\d+$/)
+    expect(closed.agents.find(a => a.id === 'agent-elaine')!.assignedSpotId).toBe('desk-elaine')
+    // Her desk lent out to a visitor: the whiteboard, as before the floor plan
+    const member = staffMember('elaine')!
+    const desk = MAIN_ROOM.agentSpots.find(sp => sp.id === 'desk-elaine')!
+    const visitor = { ...createStaffAgent(member, 'main-office', desk, T0), id: 'v1', staffType: undefined, assignedSpotId: 'desk-elaine' }
+    expect(staffWorkSpot(member, [visitor], ALL_ROOMS, () => null)?.spot.id).toBe(WHITEBOARD_SPOT)
     expect(ROOMS['meeting-room'].agentSpots.some(sp => sp.id === WHITEBOARD_SPOT)).toBe(true)
   })
 
   it('waits in the lobby when every desk is taken', () => {
     let s = office()
-    for (let i = 0; i < 12; i++) s = reduceOffice(s, session(`w-${i}`), env()).state
+    // Every desk but the boss's and the Claude's (src/floorPlan.ts), then some
+    const desks = MAIN_ROOM.agentSpots.filter(sp => sp.type === 'desk').length
+    for (let i = 0; i < desks; i++) s = reduceOffice(s, session(`w-${i}`), env()).state
     expect(s.lobby.length).toBeGreaterThan(0)
     const r = reduceOffice(s, spawn('ui-ux-designer'), env())
     const adel = r.state.agents.find(a => a.id === 'agent-ui-ux-designer')!

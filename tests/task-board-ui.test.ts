@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import TaskBoard from '../src/components/TaskBoard'
 import { getInteraction } from '../src/interactions'
+import { OFFICE_LAYOUT } from '../src/floorPlan'
 import { ROOMS } from '../src/rooms'
 import {
   BOARD_RECT, COLUMNS, COLUMN_MAX, FX_MS, boardChatLines, boardCounts, boardKey, boardLabel, cleanBoard, columnView, cycleBoards,
@@ -143,11 +144,18 @@ describe('the board on the wall', () => {
     expect(boardLabel({ ...b, project: undefined }, [])).toBe('aaaaaaaa')
   })
 
-  it('sits on the whiteboard of the room art, right above the kanban hotspot, with columns that fill it', () => {
+  it('sits on the manager room\'s whiteboard of the floor plan, over the kanban hotspot, with columns that fill it', () => {
+    // The office is the floor plan (src/floorPlan.ts): App.tsx hands TaskBoard its board's place
+    const rect = OFFICE_LAYOUT.board
     const hotspot = ROOMS['main-office'].furniture.find(f => f.id === 'kanban-board')!
-    expect(hotspot.x).toBeGreaterThan(BOARD_RECT.left)
-    expect(hotspot.x).toBeLessThan(BOARD_RECT.left + BOARD_RECT.width)
-    expect(hotspot.y).toBeGreaterThan(BOARD_RECT.top + BOARD_RECT.height)
+    expect(hotspot.x).toBeGreaterThan(rect.left)
+    expect(hotspot.x).toBeLessThan(rect.left + rect.width)
+    expect(hotspot.y).toBeGreaterThan(rect.top)
+    expect(hotspot.y).toBeLessThan(rect.top + rect.height)
+    // Leaning along the left-hand back wall of the 2:1 isometric
+    expect(rect.skewDeg).toBeCloseTo(-26.6, 0)
+    // The painted office's board stays the default for TaskBoard
+    expect(BOARD_RECT.left).toBeGreaterThan(0)
     expect(COLUMNS.reduce((sum, c) => sum + c.width, 0)).toBe(100)
     expect(COLUMNS.map(c => c.status)).toEqual(['pending', 'in_progress', 'completed'])
   })

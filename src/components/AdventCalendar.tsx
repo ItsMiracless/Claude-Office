@@ -21,7 +21,7 @@ const MOVE = !(typeof window !== 'undefined' && window.matchMedia?.('(prefers-re
 // Where it hangs, in % of the room (the room art is drawn at these proportions).
 // Why these numbers: measured on office-day/night-xmas, the clear wall between
 // the window frame (x 59.5) and the bell's Santa hat, under the garland
-const BOX = { left: 59.8, top: 18.2, width: 3.8, height: 6.6 }
+const BOX: { left: number; top: number; width: number; height: number; skewDeg?: number } = { left: 59.8, top: 18.2, width: 3.8, height: 6.6 }
 // Why 22 degrees: the back wall's top edge falls ~0.405 px per px to the right
 // (measured from the corner above the window to the far corner), atan(0.405)
 const WALL_SKEW_DEG = 22
@@ -85,7 +85,12 @@ function Header({ state }: { state: AdventState }) {
   )
 }
 
-const AdventCalendar: React.FC = () => {
+interface AdventCalendarProps {
+  /** Where it hangs (% of the room) and the wall's slope; the painted office's wall when omitted */
+  box?: { left: number; top: number; width: number; height: number; skewDeg?: number }
+}
+
+const AdventCalendar: React.FC<AdventCalendarProps> = ({ box = BOX }) => {
   useT() // Why: adventLabel() reads the language; this re-renders the memoised calendar when it changes
   const state = adventFor(adventDate(new Date(), typeof location === 'undefined' ? '' : location.search))
   if (!state) return null
@@ -96,11 +101,11 @@ const AdventCalendar: React.FC = () => {
       title={label}
       style={{
         position: 'absolute',
-        left: `${BOX.left}%`,
-        top: `${BOX.top}%`,
-        width: `${BOX.width}%`,
-        height: `${BOX.height}%`,
-        transform: `skewY(${WALL_SKEW_DEG}deg)`,
+        left: `${box.left}%`,
+        top: `${box.top}%`,
+        width: `${box.width}%`,
+        height: `${box.height}%`,
+        transform: `skewY(${box.skewDeg ?? WALL_SKEW_DEG}deg)`,
         transformOrigin: 'left top',
         zIndex: 3, // Why 3: on the wall, behind every character and piece of furniture
       }}

@@ -38,6 +38,8 @@ interface TaskBoardProps {
   night: number
   /** A click on the board does what the 'kanban-board' hotspot under it does */
   onActivate?: () => void
+  /** Where the board's writing surface is (% of the room); the painted office's board when omitted */
+  rect?: { left: number; top: number; width: number; height: number; skewDeg: number }
 }
 
 const FX_CLASS: Record<TaskFx, string> = { started: ' fx-started', done: ' fx-done', added: ' fx-added' }
@@ -59,7 +61,7 @@ const Note: React.FC<{
   )
 }
 
-const TaskBoard: React.FC<TaskBoardProps> = ({ sessions, night, onActivate }) => {
+const TaskBoard: React.FC<TaskBoardProps> = ({ sessions, night, onActivate, rect = BOARD_RECT }) => {
   const state = useTaskBoards()
   const theme = useTheme()
   const tr = useT()
@@ -91,11 +93,11 @@ const TaskBoard: React.FC<TaskBoardProps> = ({ sessions, night, onActivate }) =>
       <div
         className={`task-board theme-${theme}`}
         style={{
-          left: `${BOARD_RECT.left}%`,
-          top: `${BOARD_RECT.top}%`,
-          width: `${BOARD_RECT.width}%`,
-          height: `${BOARD_RECT.height}%`,
-          transform: `skewY(${BOARD_RECT.skewDeg}deg)`,
+          left: `${rect.left}%`,
+          top: `${rect.top}%`,
+          width: `${rect.width}%`,
+          height: `${rect.height}%`,
+          transform: `skewY(${rect.skewDeg}deg)`,
         }}
         role="button"
         tabIndex={0}
@@ -129,7 +131,7 @@ const TaskBoard: React.FC<TaskBoardProps> = ({ sessions, night, onActivate }) =>
       {hoveredTask && (
         <div
           className={`task-board-caption ${hoveredTask.status}`}
-          style={{ left: `${BOARD_RECT.left}%`, top: `${BOARD_RECT.top - 0.8}%` }}
+          style={{ left: `${rect.left}%`, top: `${rect.top - 0.8}%` }}
           role="tooltip"
         >
           {taskCaption(hoveredTask, board)}

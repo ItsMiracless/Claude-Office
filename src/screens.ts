@@ -14,6 +14,7 @@
  */
 
 import type { Agent } from './types'
+import { OFFICE_LAYOUT } from './floorPlan'
 
 /** What one busy monitor shows; each role has its own pair (ROLE_SCREENS). */
 export type ScreenKind =
@@ -27,13 +28,9 @@ export type ScreenMode = 'off' | 'idle' | 'bug' | ScreenKind
 export type DeskScreen = readonly [ScreenMode, ScreenMode]
 
 /** Which desk (MAIN_ROOM furniture id) each desk spot works at. */
-// Why a table: the spot stands beside its desk, not on it, and in two cases
-// the nearest desk by straight distance is a neighbour's
-export const SPOT_DESK: Readonly<Record<string, string>> = {
-  'spot-1': 'desk-2c', 'spot-2': 'desk-2b', 'spot-3': 'desk-2a',
-  'spot-4': 'desk-1c', 'spot-5': 'desk-1b', 'spot-6': 'desk-1a',
-  'spot-7': 'desk-3c', 'spot-8': 'desk-3b', 'spot-9': 'desk-3a', 'spot-10': 'desk-3d',
-}
+// Why a table: the spot stands beside its desk, not on it; the floor plan
+// (src/floorPlan.ts) records the pairing as it places each desk
+export const SPOT_DESK: Readonly<Record<string, string>> = OFFICE_LAYOUT.spotDesk
 
 // What each kind of worker has up on its two monitors while busy. Roles are
 // config.ts ROLE_TO_CHAR's keys (subagent types and MCP servers); anything else

@@ -53,14 +53,14 @@ describe('roleScreens', () => {
 describe('deskScreens', () => {
   it('every desk is listed, off unless someone works at it', () => {
     const modes = deskScreens([worker()])
-    expect(modes['desk-2b']).toEqual(['code', 'web'])
+    expect(modes[SPOT_DESK['spot-2']]).toEqual(['code', 'web'])
     expect(Object.values(modes).filter(m => m[0] === 'off')).toHaveLength(Object.keys(SPOT_DESK).length - 1)
   })
 
   it('someone passing a desk does not switch off the screens of the one working at it', () => {
     const passer = worker({ id: 'b', state: 'walking-to-desk', assignedSpotId: 'spot-2' })
-    expect(deskScreens([worker(), passer])['desk-2b']).toEqual(['code', 'web'])
-    expect(deskScreens([passer, worker()])['desk-2b']).toEqual(['code', 'web'])
+    expect(deskScreens([worker(), passer])[SPOT_DESK['spot-2']]).toEqual(['code', 'web'])
+    expect(deskScreens([passer, worker()])[SPOT_DESK['spot-2']]).toEqual(['code', 'web'])
   })
 })
 

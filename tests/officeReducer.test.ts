@@ -100,8 +100,17 @@ const texts = (effects: OfficeEffect[]) => effects.filter(e => e.kind === 'msg')
 const sfx = (effects: OfficeEffect[]) => effects.filter(e => e.kind === 'sfx').map(e => (e as { sfx: string }).sfx)
 
 /** Spawn n debuggers into a fresh office and let them all sit down */
+/** Desks free in an empty office (all but the boss's and the Claude's): the floor plan's count (src/floorPlan.ts) */
+const FREE_DESKS = MAIN_ROOM.agentSpots.filter(s => s.type === 'desk').length - 2
+
+/**
+ * An office with `n` workers w1..wn at desks; at 8 (the old office's free
+ * desks) the rest of the floor plan's desks are taken by fillers x1.. too, so
+ * "eight" still means every desk is taken
+ */
 function fullOffice(n: number): OfficeState {
-  const ids = Array.from({ length: n }, (_, i) => `w${i + 1}`)
+  const fill = n === 8 ? Math.max(0, FREE_DESKS - 8) : 0
+  const ids = [...Array.from({ length: n }, (_, i) => `w${i + 1}`), ...Array.from({ length: fill }, (_, i) => `x${i + 1}`)]
   const { state } = dispatchAll(emptyOffice(), ids.map(id => spawn(id)))
   return settle(state).state
 }
@@ -1446,10 +1455,14 @@ describe("the boss's errands to the furniture", () => {
     expect(walkDurationMs(desk, [], desk)).toBe(0)
   })
 
-  it('the wait for him to arrive covers the walk: from his desk to the whiteboard takes more than the old fixed 15 s', () => {
-    const board = getInteraction('kanban-board', null)!.walkTo
-    const walk = walkDurationMs(desk, route(board), board)
-    expect(walk).toBeGreaterThan(ERRAND_MIN_WAIT_MS)
+  it('the wait for him to arrive covers the walk, even to the furthest thing he can click', () => {
+    // Why the furthest and not the whiteboard: on the floor plan (src/floorPlan.ts) the
+    // manager's board is next door to his room, so the long walk is to the far plants
+    const walks = ['kanban-board', 'plant-1', 'plant-2', 'plant-3', 'plant-4', 'plant-5', 'coffee', 'printer-1']
+      .map(id => getInteraction(id, null)!.walkTo)
+      .map(to => walkDurationMs(desk, route(to), to))
+    const walk = Math.max(...walks)
+    expect(walk).toBeGreaterThan(5_000)
     expect(errandWaitMs(walk)).toBeGreaterThan(walk)
     // A short errand still gets at least the old 15 s
     expect(errandWaitMs(1000)).toBe(ERRAND_MIN_WAIT_MS)
