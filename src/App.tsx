@@ -1588,6 +1588,7 @@ const App: React.FC = () => {
             <OfficeFloor
               night={nightLevel}
               light={light}
+              clock={lightClock}
               theme={theme}
               season={currentSeason() ?? currentQuarter()}
               tv={tvMode(agents, lastSignal, roomClock)}

@@ -1722,11 +1722,15 @@
    little and a little greyer, so the ones at work stand out, yet still easy to
    make out. Not lit up under the pointer: nothing to inspect while off duty
    (the server does not know them), the tooltip still names them */
-.character-wrapper.staff-idle {
+/* Why on the sprite and not the wrapper: a faded name tag read 2.4:1 on the
+   light floor (Sasha); the tag keeps full strength so the name stays legible */
+/* A staff name tag on a near-solid backing: it reads on the light day floor too (Sasha: 4.4:1 over a lit desk) */
+.char-project.char-staff { background: rgba(10, 8, 6, 0.9); }
+.character-wrapper.staff-idle .char-body-group {
   opacity: 0.64;
   filter: saturate(0.6);
+  pointer-events: auto;
 }
-.character-wrapper.staff-idle .char-body-group { pointer-events: auto; }
 
 /* ===== SMALL SCREENS ===== */
 /* A screen narrower than the window (a tablet, a phone opening ?sim): the whole

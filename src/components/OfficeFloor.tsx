@@ -26,13 +26,16 @@ import {
 } from '../floorPlan'
 import type { TvMode } from '../roomLife'
 import type { OfficeLight } from '../officeLight'
+import type { DayPhase } from '../daylight'
 import '../styles/office-floor.css'
 
 interface OfficeFloorProps {
   /** 0 day ... 1 night */
   night: number
   /** The sky's dawn and sunset glow and the pendant lamps (src/officeLight.ts); without it they follow `night` */
-  light?: Pick<OfficeLight, 'dawn' | 'dusk' | 'lamps'>
+  light?: Pick<OfficeLight, 'dawn' | 'dusk' | 'lamps'> & { phase?: DayPhase }
+  /** The time the wall clock shows (App's light clock, so ?clock= moves it too); now by default */
+  clock?: Date
   /** 'office' is the Dunder Mifflin theme */
   theme: 'default' | 'office'
   /** The holiday or quarter in force (src/season.ts), or null for none */
@@ -83,7 +86,9 @@ function mix(a: string, b: string, t: number): string {
 const DARK_BASE = '#1A1F2B'
 
 const LIGHT: Palette = {
-  ground: ['#C6CFDB', '#D5DCE6'],
+  // The void round the building stays navy by day too, as round the Lunch room's picture: the room
+  // is what turns light, and the header always reads on a dark ground (Sasha: 2:1 at dusk)
+  ground: ['#1C2434', '#232C3E'],
   slabTop: '#E6E9EE',
   slabLeft: '#B7BFCB',
   slabRight: '#A3ACB9',
@@ -114,7 +119,7 @@ const DARK: Palette = {
 
 // Dunder Mifflin by day: beige walls and a grey carpet under the fluorescent tubes
 const DM_LIGHT: Palette = {
-  ground: ['#CFC8BA', '#DAD4C8'],
+  ground: ['#211D17', '#29241C'],
   slabTop: '#BFC1BE',
   slabLeft: '#9C9E9B',
   slabRight: '#8B8D8A',
@@ -172,6 +177,41 @@ function daySky(theme: 'default' | 'office', dawn: number, dusk: number): [strin
   top = mix(top, '#9FB0D8', dawn); bottom = mix(bottom, '#F7C9A6', dawn)
   top = mix(top, '#7C6BB0', dusk); bottom = mix(bottom, '#FF9A4A', dusk)
   return [top, bottom]
+}
+
+/** WCAG relative luminance of a #rrggbb colour */
+function luminance(hex: string): number {
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m)
+  return (x + 0.05) / (y + 0.05)
+}
+
+/** The room's colour wash for each part of the day (office.css .day-overlay), as colour and strength */
+const DAY_OVERLAY: Record<DayPhase, [string, number]> = {
+  dawn: ['#FFB464', 0.06], morning: ['#FFDC96', 0.02], afternoon: ['#000000', 0],
+  evening: ['#FF8C32', 0.06], dusk: ['#B4501E', 0.1], night: ['#00001E', 0.18],
+}
+
+/**
+ * The header's colours, picked from the ground they actually sit on: the ground
+ * gradient near its top, under the night ground and the day overlay. Why
+ * computed: at dusk and dawn the ground passes through mid-grey, where a fixed
+ * light or dark title fell to 2:1 (Sasha). The title takes whichever of near-white
+ * and near-black reads better (at least 4.6:1 by the maths); the subtitle is the
+ * same ink softened toward the ground only as far as 7:1 allows (thin 19-unit
+ * capitals measure lower on screen than the maths, so the margin is wide).
+ */
+function headerInk(ground: string, night: number, phase: DayPhase | undefined): { title: string; subtitle: string } {
+  let bg = mix(ground, '#05070C', Math.max(0, Math.min(1, night)) * 0.6)
+  if (phase) { const [c, a] = DAY_OVERLAY[phase]; bg = mix(bg, c, a) }
+  const light = '#F4F6FA', dark = '#10151F'
+  const title = contrast(light, bg) >= contrast(dark, bg) ? light : dark
+  let subtitle = title
+  for (let k = 0.45; k > 0; k -= 0.05) { const c = mix(title, bg, k); if (contrast(c, bg) >= 7) { subtitle = c; break } }
+  return { title, subtitle }
 }
 
 /** The garland's colours per season (src/seasonNames.ts) */
@@ -523,12 +563,14 @@ function CorkBoard({ P, u0, u1 }: { P: Projection; u0: number; u1: number }) {
 // The floor
 // ---------------------------------------------------------------------------
 
-export default function OfficeFloor({ night, light, theme, season = null, layout = OFFICE_LAYOUT, layer = 'floor', tv = 'dashboard', bellKey = 0 }: OfficeFloorProps) {
+export default function OfficeFloor({ night, light, clock, theme, season = null, layout = OFFICE_LAYOUT, layer = 'floor', tv = 'dashboard', bellKey = 0 }: OfficeFloorProps) {
   const pal = theme === 'office' ? blendPalette(DM_LIGHT, DM, night) : blendPalette(LIGHT, DARK, night)
   const dawn = light?.dawn ?? 0
   const dusk = light?.dusk ?? 0
   const lamps = light?.lamps ?? night
   const sky = daySky(theme, dawn, dusk)
+  // The header sits near the top of the ground gradient (y 50-130 of 1126)
+  const ink = headerInk(mix(pal.ground[0], pal.ground[1], 0.08), night, light?.phase)
   const P = layout.projection
   const { U, V } = P
 
@@ -556,13 +598,13 @@ export default function OfficeFloor({ night, light, theme, season = null, layout
     const runsU = glassRuns(0.8, U - 0.8, [[corkU[0] - 0.8, doorU + DOOR_SIDE + 9]])
     const cityV = buildCity((t, z) => up(toStage(P, 0, t), z), runsV, 7)
     const cityU = buildCity((t, z) => up(toStage(P, t, 0), z), runsU, 11)
-    const clock = up(toStage(P, doorU - DOOR_SIDE / 2 - 0.4, 0), 92)
+    const clockAt = up(toStage(P, doorU - DOOR_SIDE / 2 - 0.4, 0), 92)
     // A pendant lamp over each back room, a little behind its middle
     const pendants = rooms.map(c => ({ id: c.zone.id, u: c.u0 + (c.u1 - c.u0) * 0.42, v: (c.v0 + c.v1) / 2 }))
-    return { top, right, front, left, SLAB, cells, rooms, lounge, cityV, cityU, corkU, clock, pendants, boardCell, tvCell, doorU }
+    return { top, right, front, left, SLAB, cells, rooms, lounge, cityV, cityU, corkU, clockAt, pendants, boardCell, tvCell, doorU }
   }, [P, U, V, layout])
 
-  const { top, right, front, left, SLAB, cells, rooms, lounge, cityV, cityU, corkU, clock, pendants, boardCell, tvCell, doorU } = statics
+  const { top, right, front, left, SLAB, cells, rooms, lounge, cityV, cityU, corkU, clockAt, pendants, boardCell, tvCell, doorU } = statics
   const garland = season ? GARLAND[season] : undefined
 
   if (layer === 'labels') {
@@ -624,8 +666,8 @@ export default function OfficeFloor({ night, light, theme, season = null, layout
 
       {/* The header line, in the empty corner above the left-hand wall */}
       <g className="of-header">
-        <text x={64} y={92} className="of-title">{FLOOR_PLAN.title}</text>
-        <text x={64} y={126} className="of-subtitle">{FLOOR_PLAN.subtitle.toUpperCase()} · {layout.desks.length} MEJA · {cells.filter(c => c.kind !== 'spare').length} RUANG</text>
+        <text x={64} y={92} className="of-title" style={{ fill: ink.title }}>{FLOOR_PLAN.title}</text>
+        <text x={64} y={126} className="of-subtitle" style={{ fill: ink.subtitle }}>{FLOOR_PLAN.subtitle.toUpperCase()} · {layout.desks.length} MEJA · {cells.filter(c => c.kind !== 'spare').length} RUANG</text>
       </g>
 
       {/* The slab: its two front faces, then its top */}
@@ -663,7 +705,7 @@ export default function OfficeFloor({ night, light, theme, season = null, layout
       {(() => { const p = up(toStage(P, doorU - DOOR_SIDE, 0), 20); return <g><rect x={p.x - 8} y={p.y - 44} width={16} height={44} rx={6} fill="#D93A35" /><rect x={p.x - 4} y={p.y - 52} width={8} height={9} rx={2} fill="#3A3A3A" /></g> })()}
       {(() => { const p = up(toStage(P, doorU + DOOR_SIDE, 0), 86); return <g key={`bell-${bellKey}`} className={bellKey > 0 ? 'of-bell ringing' : 'of-bell'} style={{ transformOrigin: `${p.x}px ${p.y - 14}px` }}><path d={`M ${p.x - 12} ${p.y + 10} Q ${p.x - 12} ${p.y - 14} ${p.x} ${p.y - 14} Q ${p.x + 12} ${p.y - 14} ${p.x + 12} ${p.y + 10} Z`} fill="#E2B340" /><circle cx={p.x} cy={p.y + 13} r={4} fill="#B8892A" /></g> })()}
 
-      <WallClock c={clock} now={new Date()} />
+      <WallClock c={clockAt} now={clock ?? new Date()} />
       <CorkBoard P={P} u0={corkU[0]} u1={corkU[1]} />
 
       {/* The task board's whiteboard in the manager's room (TaskBoard draws its notes on it) */}

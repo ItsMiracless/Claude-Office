@@ -83,6 +83,13 @@
   .office-floor .of-bell.ringing { animation: none; }
 }
 
-/* Day (src/officeLight.ts): the plan turns light, so the header turns dark (about 7:1 and 6:1 on the pale ground) */
-.office-floor.is-light .of-title { fill: #1A2130; }
-.office-floor.is-light .of-subtitle { fill: #3A4352; }
+/* The header's ink is picked in OfficeFloor.tsx (headerInk) from the ground it sits on at that hour */
+
+/* A sitter facing us sits behind their desk, which covers the name tag under
+   their feet (Sasha: Elaine's read 2:1 through the desk): theirs hangs over
+   their head instead, scaled about its own bottom edge */
+.room-container.floorplan .character-wrapper.seated-front .char-project {
+  top: auto;
+  bottom: 100%;
+  transform-origin: 0 100%;
+}
