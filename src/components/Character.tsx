@@ -10,7 +10,7 @@ import ResilientImg from './ResilientImg'
 import EffectBubble from './EffectBubble'
 import { getEffect } from '../agentManager'
 import { seatLift } from '../deskChairs'
-import { staffMember, staffLabel } from '../residentStaff'
+import { staffMember, staffLabel, charBaseFor } from '../residentStaff'
 import { ROLE_TO_CHAR, BOSS_ROLE } from '../config'
 import { getSpritePath, useTheme } from '../theme'
 import { useVariant } from '../incident'
@@ -56,10 +56,6 @@ function getDirectionFromDelta(dx: number, dy: number): SpriteDirection {
   if (dy < 0 && dx < 0)   return 'front-right'  // up-left
   if (dy >= 0 && dx >= 0)  return 'rear-left'    // down-right
   return 'front-left'                             // down-left
-}
-
-function getCharBase(role: string): string {
-  return ROLE_TO_CHAR[role] ?? 'employee-3'
 }
 
 function getAnimState(state: AgentState): string {
@@ -188,7 +184,7 @@ const Character: React.FC<CharacterProps> = ({ agent, idleDurationMs = 0, zIndex
   }, [agent.state, sitting])
 
   const animState = getAnimState(agent.state)
-  const charBase = getCharBase(agent.role)
+  const charBase = charBaseFor(agent)
   const theme = useTheme() // Why: re-render on theme toggle so sprite path updates
   useWalkFrames() // Why: re-render when this sprite's stride frames turn out to exist
   useSeasonArt() // Why: re-render when this sprite's seasonal copy turns out to exist

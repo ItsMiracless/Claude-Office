@@ -13,10 +13,11 @@ import {
   type OfficeState, type OfficeEnv,
 } from '../src/officeReducer'
 import {
-  initialStaff, isIdleStaff, staffAgentId, getStaffRoster, setStaffRoster, pickStaffActivity, staffLabel,
+  initialStaff, isIdleStaff, staffAgentId, getStaffRoster, setStaffRoster, pickStaffActivity, staffLabel, charBaseFor,
   STAFF_DESK_RESERVE, WHITEBOARD_SPOT,
 } from '../src/residentStaff'
-import { staffRoster } from '../shared/staff.js'
+import { staffRoster, STAFF_SPRITES } from '../shared/staff.js'
+import { ROLE_TO_CHAR } from '../src/config'
 import { staffFromConfig, defaultStaff } from '../server/config.js'
 import { createAgent } from '../src/agentManager'
 import { ROOMS, type RoomId } from '../src/rooms'
@@ -56,13 +57,18 @@ const session = (sessionId: string) => ({ type: 'session_started' as const, sess
 afterEach(() => { setStaffRoster(undefined) })
 
 describe('roster (shared/staff.js)', () => {
-  it('defaults to the owner\'s eleven subagents, with Elaine as the team lead', () => {
+  it('defaults to the owner\'s sixteen agents, with Elaine as the team lead', () => {
     const list = getStaffRoster()
-    expect(list).toHaveLength(12)
+    expect(list).toHaveLength(16)
     expect(list.map(m => m.agentType)).toContain('pajak-riset-regulasi')
     expect(list.find(m => m.agentType === 'elaine')).toMatchObject({ name: 'Elaine', role: 'ai-engineer', manager: true })
     expect(list.find(m => m.agentType === 'airbnb-analis')).toMatchObject({ name: 'Valen', title: 'AirBNB' })
     expect(list.some(m => m.agentType === 'bebong')).toBe(false)
+    expect(list.find(m => m.agentType === 'tools-officer')).toMatchObject({ name: 'Theo', title: 'Tools Officer', role: 'typescript-pro' })
+    // The TM Property team, on faces the Website team does not wear
+    expect(list.find(m => m.agentType === 'properti-designer')).toMatchObject({ name: 'Nadia', title: 'Desainer Properti', role: 'performance-engineer' })
+    expect(list.find(m => m.agentType === 'properti-engineer')).toMatchObject({ name: 'Kevin', title: 'Engineer Properti', role: 'security-auditor' })
+    expect(list.find(m => m.agentType === 'properti-konten')).toMatchObject({ name: 'Mira', title: 'Konten & SEO Properti', role: 'prompt-engineer' })
   })
 
   it('can be switched off or replaced from office.config.json', () => {
@@ -78,7 +84,7 @@ describe('roster (shared/staff.js)', () => {
   it('the server hands the same roster to the page (GET /config staff)', () => {
     expect(staffFromConfig({})).toEqual(getStaffRoster())
     expect(staffFromConfig({ staff: false })).toEqual([])
-    expect(defaultStaff()).toHaveLength(12)
+    expect(defaultStaff()).toHaveLength(16)
   })
 
   it('matches the hook\'s CUSTOM_AGENTS (names and roles), so the two cannot drift', () => {
@@ -88,6 +94,40 @@ describe('roster (shared/staff.js)', () => {
     const json = JSON.parse(readFileSync(join(ROOT, 'shared', 'resident-staff.json'), 'utf8')) as { agentType: string; role: string; name: string }[]
     const key = (l: { agentType: string; role: string; name: string }[]) => l.map(m => `${m.agentType}|${m.role}|${m.name}`).sort()
     expect(key(hook)).toEqual(key(json))
+  })
+
+  it('a member may wear its own sprite: only a base the office draws, anything else is ignored', () => {
+    expect(staffRoster([{ agentType: 'a', name: 'A', role: 'debugger', sprite: 'employee-2' }])[0].sprite).toBe('employee-2')
+    expect(staffRoster([{ agentType: 'a', name: 'A', sprite: '../../etc/passwd' }])[0].sprite).toBeUndefined()
+    expect(staffRoster([{ agentType: 'a', name: 'A', sprite: 7 }])[0].sprite).toBeUndefined()
+    // Every base a role maps to is one the roster accepts (the list cannot drift)
+    for (const base of Object.values(ROLE_TO_CHAR).filter(b => b !== ROLE_TO_CHAR.boss)) expect(STAFF_SPRITES).toContain(base)
+    expect(charBaseFor({ role: 'debugger', staffType: 'elaine' })).toBe('employee-2')
+    expect(charBaseFor({ role: 'debugger' })).toBe('dev-1')
+    expect(charBaseFor({ role: 'nope' })).toBe('employee-3')
+  })
+
+  it('Elaine alone is pink, and no face is worn by more than three', () => {
+    const faces = getStaffRoster().map(m => ({ who: m.agentType, base: charBaseFor({ role: m.role, staffType: m.agentType }) }))
+    expect(faces.filter(f => f.base === 'employee-2').map(f => f.who)).toEqual(['elaine'])
+    const count = new Map<string, number>()
+    for (const f of faces) count.set(f.base, (count.get(f.base) ?? 0) + 1)
+    expect(Math.max(...count.values())).toBeLessThanOrEqual(3)
+    const face = (t: string) => faces.find(f => f.who === t)!.base
+    expect(face('properti-engineer')).not.toBe(face('pajak-sp2dk-pemeriksaan')) // Kevin vs Robin
+    expect(face('properti-designer')).not.toBe(face('airbnb-analis'))           // Nadia vs Valen
+  })
+
+  it('members sharing a role are all in the office and all work (Robin and Kevin, Valen and Nadia)', () => {
+    let s = office()
+    for (const t of ['pajak-sp2dk-pemeriksaan', 'properti-engineer', 'airbnb-analis', 'properti-designer']) {
+      expect(s.agents.filter(a => a.staffType === t)).toHaveLength(1)
+      s = reduceOffice(s, spawn(t), env()).state
+    }
+    s = run(s, 5, now => env({ now }), 1000, 1000)
+    const workers = ['pajak-sp2dk-pemeriksaan', 'properti-engineer', 'airbnb-analis', 'properti-designer'].map(t => s.agents.find(a => a.id === `agent-${t}`)!)
+    expect(workers.map(w => w.state)).toEqual(['working', 'working', 'working', 'working'])
+    expect(new Set(workers.map(w => w.assignedSpotId)).size).toBe(4)
   })
 
   it('labels a member with its title', () => {
@@ -100,7 +140,7 @@ describe('idle staff', () => {
   it('are all in the building from the start, idle, holding no desk and no session', () => {
     const s = office(ALL_ROOMS)
     const staff = s.agents.filter(a => a.staffType)
-    expect(staff).toHaveLength(12)
+    expect(staff).toHaveLength(16)
     for (const a of staff) {
       expect(isIdleStaff(a)).toBe(true)
       expect(a.id).toBe(staffAgentId(a.staffType!))
@@ -141,7 +181,7 @@ describe('idle staff', () => {
     let r = 0
     s = run(s, 240, now => env({ now, openRooms: ALL_ROOMS, random: () => ((r = (r * 9301 + 49297) % 233280) / 233280) }))
     const staff = s.agents.filter(a => a.staffType)
-    expect(staff).toHaveLength(12)
+    expect(staff).toHaveLength(16)
     expect(staff.every(isIdleStaff)).toBe(true)
     expect(staff.some(a => a.state === 'working')).toBe(false)
     expect(staff.filter(a => before.get(a.id) !== `${a.room}:${a.position.x},${a.position.y}`).length).toBeGreaterThan(5)
@@ -171,7 +211,7 @@ describe('idle staff', () => {
   it('are not reconciled away by a server snapshot that does not know them', () => {
     const s = office()
     const r = reduceOffice(s, { type: 'snapshot', activeAgents: [], sessions: [] } as never, env())
-    expect(r.state.agents.filter(isIdleStaff)).toHaveLength(12)
+    expect(r.state.agents.filter(isIdleStaff)).toHaveLength(16)
   })
 })
 
@@ -275,7 +315,7 @@ describe('called in, then back to the routine', () => {
     expect(isIdleStaff(s.agents.find(a => a.staffType === 'airbnb-analis')!)).toBe(false)
   })
 
-  it('a busy day of generic, repeated and stale workers still shows the boss, the 12 staff and the session\'s Claude', () => {
+  it('a busy day of generic, repeated and stale workers still shows the boss, the 16 staff and the session\'s Claude', () => {
     let s = reduceOffice(office(), session('s1'), env()).state
     const generic = ['general-purpose', 'Explore', 'Plan', 'fork', 'web-fetch', 'claude', 'claude-code-guide', 'caveman:cavecrew-investigator', 'statusline-setup']
     generic.forEach((t, i) => { s = reduceOffice(s, spawn(t, `g-${i}`), env()).state })
@@ -287,7 +327,7 @@ describe('called in, then back to the routine', () => {
         { id: 'll-0', name: 'Linglong', role: 'code-reviewer', task: 'audit', state: 'working', agentType: 'backend-senior-engineer', sessionId: 's1' }],
       sessions: [{ id: 's1', project: 'claude-workspace', state: 'active' }],
     } as never, env()).state
-    expect(s.agents).toHaveLength(1 + 12 + 1)
+    expect(s.agents).toHaveLength(1 + 16 + 1)
     expect(s.agents.filter(a => a.name === 'Linglong')).toHaveLength(1)
   })
 

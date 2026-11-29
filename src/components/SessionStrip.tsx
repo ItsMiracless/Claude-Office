@@ -24,6 +24,7 @@ import { Agent, SessionInfo } from '../types'
 import { claudeSessions, isMainAgent, mainTone, mainPillText, shortModel, projectFromCwd, type PillTone } from '../mainState'
 import { clientLabel } from '../tools'
 import { t, useT } from '../i18n'
+import { staffForProject } from '../residentStaff'
 
 // Main-thread activity counts as "busy" for this long after the last tool call
 // (only used while no main record has arrived — an old server)
@@ -40,18 +41,26 @@ interface SessionStripProps {
 }
 
 /** What the pill is labelled: the title, the registry name for an unhooked session, else the project */
-export function pillLabel(session: SessionInfo): string {
+export function pillLabel(session: SessionInfo, sessions: readonly SessionInfo[] = []): string {
   if (session.title) return session.title
+  // A project a resident staff member plays (claude-workspace: Elaine) carries that member's name,
+  // numbered when several pills carry it (PC + cloud)
+  const leadOf = (s: SessionInfo) => staffForProject(s.project ?? projectFromCwd(s.cwd))
+  const lead = leadOf(session)
+  if (lead) {
+    const same = sessions.filter(s => !s.title && leadOf(s) === lead)
+    return same.length > 1 ? `${lead.name} · ${same.indexOf(session) + 1}` : lead.name
+  }
   if (session.hooked === false) return session.registry?.name ?? session.project ?? projectFromCwd(session.cwd) ?? session.id.slice(0, 8)
   return session.project ?? session.id.slice(0, 8)
 }
 
-function describe(session: SessionInfo, claude: Agent | undefined, workerCount: number, workingCount: number): string {
+function describe(session: SessionInfo, claude: Agent | undefined, workerCount: number, workingCount: number, sessions: readonly SessionInfo[]): string {
   const mainState = claude?.mainState ?? session.main?.state
   const unhooked = session.hooked === false
   const lines = [
     unhooked ? notHookedHint() : null,
-    pillLabel(session),
+    pillLabel(session, sessions),
     clientLabel(session.id, session.client) ? t('ui.sessions.tip.tool', { tool: clientLabel(session.id, session.client) ?? '' }) : null,
     session.title && session.project ? t('ui.sessions.tip.project', { project: session.project }) : null,
     unhooked && session.registry?.name && session.project && session.registry.name !== session.project ? t('ui.sessions.tip.project', { project: session.project }) : null,
@@ -111,13 +120,13 @@ const SessionStrip: React.FC<SessionStripProps> = ({ sessions, agents }) => {
           <div
             key={session.id}
             className={`session-pill ${tone}${unhooked ? ' unhooked' : ''}`}
-            title={describe(session, claude && { ...claude, ...own }, mine.length, working.length)}
+            title={describe(session, claude && { ...claude, ...own }, mine.length, working.length, ordered)}
             data-session-id={session.id}
             data-main-state={mainState ?? ''}
             data-hooked={unhooked ? 'false' : 'true'}
           >
             <span className={`session-dot ${tone}`} title={unhooked && registryStatus ? registryStatus : undefined} />
-            <span className="session-pill-project">{pillLabel(session)}</span>
+            <span className="session-pill-project">{pillLabel(session, ordered)}</span>
             {clientLabel(session.id, session.client) && <span className="session-pill-client">{clientLabel(session.id, session.client)}</span>}
             {model && <span className="session-pill-model" title={tr('ui.sessions.tip.model', { model: session.model ?? claude?.model ?? '' })}>{model}</span>}
             {unhooked
