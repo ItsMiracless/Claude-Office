@@ -143,6 +143,28 @@ describe('a claude-workspace session is played by Elaine', () => {
     expect(elaine(state).mainState).toBe('working')
   })
 
+  it('the session leaving while an Elaine subagent run still works: the run keeps her at work', () => {
+    let { state } = run(office(), [
+      { type: 'session_started', ...WS },
+      { type: 'agent_spawned', agent: { id: 'agent-e', name: 'x', role: 'general-purpose', task: 't', agentType: 'elaine', sessionId: 'other-s' } },
+      { type: 'session_ended', sessionId: 'ws-1' },
+      { type: 'session_claude_leave', sessionId: 'ws-1', endedAt: T0 },
+    ])
+    const e = elaine(state)
+    expect(e.id).toBe('agent-e')
+    expect(isMainAgent(e)).toBe(false)
+    expect(isIdleStaff(e)).toBe(false)
+    expect(e.mainState).toBeUndefined()
+    expect(state.agents.filter(a => a.staffType === 'elaine')).toHaveLength(1)
+    const working = run(state, [{ type: 'agent_working', agentId: 'agent-e', status: 'cek tools' }])
+    state = working.state
+    // Still walking to her desk: the status waits for her there (C13), and the line is hers
+    expect(state.pendingStatus['agent-e']?.status ?? elaine(state).statusText).toBe('cek tools')
+    expect(working.effects.find(x => x.kind === 'msg')).toMatchObject({ sender: 'Elaine' })
+    state = run(state, [{ type: 'agent_completed', agentId: 'agent-e' }], T0 + 60_000).state
+    expect(isIdleStaff(elaine(state))).toBe(true)
+  })
+
   it('an Elaine subagent run while she holds the session does not steal it', () => {
     const { state } = run(office(), [
       { type: 'session_started', ...WS },
@@ -186,5 +208,16 @@ describe('session pill', () => {
     expect(pillLabel({ id: 'ws-1', project: 'claude-workspace' } as never)).toBe('Elaine')
     expect(pillLabel({ id: 'ws-1', hooked: false, cwd: '/home/user/claude-workspace' } as never)).toBe('Elaine')
     expect(pillLabel({ id: 'ain-1', project: 'ain-management' } as never)).toBe('ain-management')
+  })
+
+  it('several sessions played by Elaine (PC + cloud) get a number each; one alone stays "Elaine"', () => {
+    const pc = { id: 'ws-1', project: 'claude-workspace' } as never
+    const cloud = { id: 'ws-2', cwd: '/home/user/claude-workspace', hooked: false } as never
+    const other = { id: 'ain-1', project: 'ain-management' } as never
+    const all = [pc, other, cloud]
+    expect(pillLabel(pc, all)).toBe('Elaine · 1')
+    expect(pillLabel(cloud, all)).toBe('Elaine · 2')
+    expect(pillLabel(other, all)).toBe('ain-management')
+    expect(pillLabel(pc, [pc, other])).toBe('Elaine')
   })
 })

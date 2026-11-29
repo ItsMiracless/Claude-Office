@@ -667,6 +667,24 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
  * agent's id and, where it stands, goes back to its office routine.
  */
 function releaseStaff(state: OfficeState, agent: Agent, member: StaffMember, effects: OfficeEffect[], env: OfficeEnv): OfficeResult {
+  // A main session it played has left while its own subagent runs still work: it stays at work for them
+  const left = isMainAgent(agent) ? agent.runs?.filter(r => r !== agent.id) : undefined
+  if (left?.length) {
+    const id = left[0]
+    const worker: Agent = {
+      ...agent, id, runs: left.length > 1 ? left : undefined,
+      mainState: undefined, mains: undefined, needsYou: undefined, waitingOn: undefined, sessionId: undefined, project: undefined,
+    }
+    return {
+      state: {
+        ...state,
+        agents: state.agents.map(a => (a.id === agent.id ? worker : a)),
+        lobby: state.lobby.map(x => (x === agent.id ? id : x)),
+        meta: { ...without(state.meta, agent.id), [id]: state.meta[agent.id] ?? newMeta(env.now) },
+      },
+      effects: [],
+    }
+  }
   const sid = staffAgentId(member.agentType)
   const here = { ...agent.position }
   const back: Agent = {
