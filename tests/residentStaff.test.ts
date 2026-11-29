@@ -135,8 +135,9 @@ describe('idle staff', () => {
     for (const a of sitting) expect(s.agents.find(o => o.id === a.id)!.state).toBe('changing-room')
   })
 
-  it('move on to another activity by themselves and never start "working"', () => {
+  it('off duty they sit still at their own desks and never start "working" (CALM_IDLE_STAFF)', () => {
     let s = office(ALL_ROOMS)
+    for (const a of s.agents.filter(a => a.staffType)) expect(a.visitSpotId, a.staffType).toBe(`desk-${a.staffType}`)
     const before = new Map(s.agents.map(a => [a.id, `${a.room}:${a.position.x},${a.position.y}`]))
     let r = 0
     s = run(s, 240, now => env({ now, openRooms: ALL_ROOMS, random: () => ((r = (r * 9301 + 49297) % 233280) / 233280) }))
@@ -144,7 +145,18 @@ describe('idle staff', () => {
     expect(staff).toHaveLength(12)
     expect(staff.every(isIdleStaff)).toBe(true)
     expect(staff.some(a => a.state === 'working')).toBe(false)
-    expect(staff.filter(a => before.get(a.id) !== `${a.room}:${a.position.x},${a.position.y}`).length).toBeGreaterThan(5)
+    expect(staff.filter(a => before.get(a.id) !== `${a.room}:${a.position.x},${a.position.y}`)).toHaveLength(0)
+  })
+
+  it('with the routine on (calm off) they go about the office', () => {
+    const s = office(ALL_ROOMS)
+    const ricky = s.agents.find(a => a.staffType === 'pajak-riset-regulasi')!
+    const member = getStaffRoster().find(m => m.agentType === 'pajak-riset-regulasi')!
+    const kinds = new Set<string>()
+    for (let i = 0; i < 40; i++) kinds.add(pickStaffActivity(ricky, member, s.agents, ALL_ROOMS, () => (i * 0.137) % 1, false)?.kind ?? 'none')
+    expect([...kinds].some(k => k !== 'desk' && k !== 'none')).toBe(true)
+    // Calm: it stays at its desk
+    expect(pickStaffActivity(ricky, member, s.agents, ALL_ROOMS, Math.random)).toBeNull()
   })
 
   it('the team lead does rounds and plans at the whiteboard', () => {
@@ -152,7 +164,7 @@ describe('idle staff', () => {
     const elaine = s.agents.find(a => a.staffType === 'elaine')!
     const member = getStaffRoster().find(m => m.agentType === 'elaine')!
     const kinds = new Set<string>()
-    for (let i = 0; i < 40; i++) kinds.add(pickStaffActivity(elaine, member, s.agents, ALL_ROOMS, () => (i * 0.137) % 1)?.kind ?? 'none')
+    for (let i = 0; i < 40; i++) kinds.add(pickStaffActivity(elaine, member, s.agents, ALL_ROOMS, () => (i * 0.137) % 1, false)?.kind ?? 'none')
     expect(kinds.has('rounds')).toBe(true)
     expect(kinds.has('whiteboard')).toBe(true)
     expect(kinds.has('lunch')).toBe(false)

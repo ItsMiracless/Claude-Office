@@ -60,9 +60,20 @@ function inPods(layout: OfficeLayout) {
 }
 
 describe('the floor plan', () => {
+  it('the corridor door is easy to hit: at least 44 px wide, and no hotspot lies over it', () => {
+    const door = ROOMS['main-office'].connections.find(c => c.toRoom === 'corridor')!.door!
+    // 44 px of the 754 px stage
+    expect(door.w).toBeGreaterThanOrEqual((44 / 754) * 100)
+    // FurnitureRenderer draws a hotspot 6 % wide and 8 % high round its point
+    for (const f of OFFICE_LAYOUT.furniture.filter(f => f.type === 'hotspot')) {
+      const apart = f.x + 3 <= door.x || f.x - 3 >= door.x + door.w || f.y + 4 <= door.y || f.y - 4 >= door.y + door.h
+      expect(apart, f.id).toBe(true)
+    }
+  })
+
   it('has the rooms and pods Irvin approved, in order, from the data', () => {
     expect(FLOOR_PLAN.rooms.map(r => r.id)).toEqual(['lounge', 'manager', 'owner'])
-    expect(FLOOR_PLAN.pods.map(p => p.id)).toEqual(['pajak', 'airbnb', 'website', 'tools', 'tamu'])
+    expect(FLOOR_PLAN.pods.map(p => p.id)).toEqual(['pajak', 'airbnb', 'website', 'tools', 'tamu', 'tm-property'])
     const zone = (id: string) => [...FLOOR_PLAN.rooms, ...FLOOR_PLAN.pods].find(z => z.id === id)!
     expect(zone('pajak').desks).toEqual(['pajak-analis-data', 'pajak-riset-regulasi', 'pajak-sp2dk-pemeriksaan', 'penerjemah-pajak'])
     expect(zone('airbnb').desks).toEqual(['airbnb-analis', 'penerjemah-airbnb'])
@@ -71,6 +82,13 @@ describe('the floor plan', () => {
     expect(zone('manager').desks).toContain('elaine')
     expect(zone('owner').desks).toEqual([BOSS])
     expect(zone('tamu').desks.every(d => d === GUEST)).toBe(true)
+    // TM Property: Nadia, Kevin and Mira, in a glass-walled room of their own
+    expect(zone('tm-property').desks).toEqual(['properti-designer', 'properti-engineer', 'properti-konten'])
+    expect(zone('tm-property').walled).toBe(true)
+    expect(zoneOfAgentType('properti-konten')).toBe('tm-property')
+    expect(staffDeskSpotId('properti-designer')).toBe('desk-properti-designer')
+    // The six pods fill two rows: no empty slot left
+    expect(OFFICE_LAYOUT.cells.some(c => c.kind === 'spare')).toBe(false)
   })
 
   it('every staff member on the roster has a desk in its division', () => {
@@ -119,17 +137,11 @@ describe('the floor plan', () => {
     inPods(OFFICE_LAYOUT)
   })
 
-  it('grows by itself when a pod is added (the Website Properti Pontianak team)', () => {
-    const plan: FloorPlanConfig = {
-      ...FLOOR_PLAN,
-      pods: [...FLOOR_PLAN.pods, { id: 'pontianak', label: 'Website Properti Pontianak', tone: 'mint', desks: ['properti-a', 'properti-b', 'properti-c'] }],
-    }
-    const grown = buildOfficeLayout(plan)
-    sound(grown)
-    expect(grown.cells.some(c => c.kind === 'spare')).toBe(false) // the sixth pod fills the last row
-    expect(grown.desks.filter(d => d.zoneId === 'pontianak').map(d => d.spotId)).toEqual(['desk-properti-a', 'desk-properti-b', 'desk-properti-c'])
-    // A seventh starts a new row
-    const seven = buildOfficeLayout({ ...plan, pods: [...plan.pods, { id: 'x', label: 'X', tone: 'rose', desks: ['x-1'] }] })
+  it('grows by itself when a pod is added', () => {
+    // A seventh pod starts a new row, the rest of it a free slot
+    const seven = buildOfficeLayout({ ...FLOOR_PLAN, pods: [...FLOOR_PLAN.pods, { id: 'x', label: 'X', tone: 'rose', desks: ['x-1', 'x-2'] }] })
+    expect(seven.cells.filter(c => c.kind === 'spare')).toHaveLength(2)
+    expect(seven.desks.filter(d => d.zoneId === 'x').map(d => d.spotId)).toEqual(['desk-x-1', 'desk-x-2'])
     sound(seven)
     inPods(seven)
     expect(Math.max(...seven.cells.map(c => c.row))).toBe(3)

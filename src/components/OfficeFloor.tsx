@@ -18,7 +18,7 @@
 
 import React, { useMemo } from 'react'
 import {
-  OFFICE_LAYOUT, FLOOR_PLAN, STAGE_W, STAGE_H, WALL_H, toStage,
+  OFFICE_LAYOUT, FLOOR_PLAN, STAGE_W, STAGE_H, WALL_H, DOOR_HALF, DOOR_HEIGHT, DOOR_SIDE, toStage,
   type Cell, type FloorTone, type OfficeLayout, type Projection,
 } from '../floorPlan'
 import type { TvMode } from '../roomLife'
@@ -34,6 +34,8 @@ interface OfficeFloorProps {
   layout?: OfficeLayout
   /** What the owner's wall TV shows (src/roomLife.ts tvMode) */
   tv?: TvMode
+  /** Goes up each time the bell is rung (a click, a shouted prompt): the bell swings */
+  bellKey?: number
   /** 'labels' draws only the zones' name chips, as a layer of its own above the sprites */
   layer?: 'floor' | 'labels'
 }
@@ -220,6 +222,8 @@ function GlassWalls({ P, cell, pal }: { P: Projection; cell: Cell; pal: Palette 
     [u0, v0, u1, v0], // right side
     [u1, v0, u1, mid - 1.4], // front, right of the doorway
     [u1, mid + 1.4, u1, v1], // front, left of it
+    // A walled pod stands free, so it has a back wall too; a room's back is the building's
+    ...(cell.kind === 'pod' ? [[u0, v0, u0, v1] as [number, number, number, number]] : []),
   ]
   return (
     <g className="of-glass">
@@ -258,7 +262,7 @@ function Chip({ P, cell }: { P: Projection; cell: Cell }) {
 // The floor
 // ---------------------------------------------------------------------------
 
-export default function OfficeFloor({ night, theme, season = null, layout = OFFICE_LAYOUT, layer = 'floor', tv = 'dashboard' }: OfficeFloorProps) {
+export default function OfficeFloor({ night, theme, season = null, layout = OFFICE_LAYOUT, layer = 'floor', tv = 'dashboard', bellKey = 0 }: OfficeFloorProps) {
   const pal = theme === 'office' ? DM : DAY
   const P = layout.projection
   const { U, V } = P
@@ -288,7 +292,7 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
     }
     const panesU: [number, number][] = []
     for (let u = 1.2; u + 2.6 < U - 0.6; u += 3.6) {
-      if (u + 2.6 > doorU - 6.6 && u < doorU + 3.6) continue
+      if (u + 2.6 > doorU - DOOR_SIDE - 2 && u < doorU + DOOR_SIDE + 9) continue
       panesU.push([u, u + 2.6])
     }
     return { top, right, front, left, SLAB, cells, rooms, lounge, panesV, panesU, boardCell, tvCell, doorU }
@@ -371,12 +375,13 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
         </g>
       )}
       {/* The door to the corridor */}
-      <WallPanelU P={P} u0={doorU - 1.3} u1={doorU + 1.3} z0={0} z1={100} fill={pal.wallCap} />
-      <WallPanelU P={P} u0={doorU - 1.05} u1={doorU + 1.05} z0={0} z1={94} fill={pal.door} />
-      {(() => { const h = up(toStage(P, doorU + 0.7, 0), 48); return <circle cx={h.x} cy={h.y} r={4} fill="#F2D49B" /> })()}
-      <WallPanelU P={P} u0={doorU - 0.7} u1={doorU + 0.7} z0={108} z1={122} fill="#2F3A45" />
-      {/* The fire extinguisher by the door */}
-      {(() => { const p = up(toStage(P, doorU - 2.6, 0), 20); return <g><rect x={p.x - 8} y={p.y - 44} width={16} height={44} rx={6} fill="#D93A35" /><rect x={p.x - 4} y={p.y - 52} width={8} height={9} rx={2} fill="#3A3A3A" /></g> })()}
+      <WallPanelU P={P} u0={doorU - DOOR_HALF - 0.3} u1={doorU + DOOR_HALF + 0.3} z0={0} z1={DOOR_HEIGHT + 6} fill={pal.wallCap} />
+      <WallPanelU P={P} u0={doorU - DOOR_HALF} u1={doorU + DOOR_HALF} z0={0} z1={DOOR_HEIGHT} fill={pal.door} />
+      {(() => { const h = up(toStage(P, doorU + DOOR_HALF - 0.5, 0), 48); return <circle cx={h.x} cy={h.y} r={4} fill="#F2D49B" /> })()}
+      <WallPanelU P={P} u0={doorU - 1} u1={doorU + 1} z0={DOOR_HEIGHT + 12} z1={DOOR_HEIGHT + 26} fill="#2F3A45" />
+      {/* The fire extinguisher and the bell either side of the door, clear of its click target */}
+      {(() => { const p = up(toStage(P, doorU - DOOR_SIDE, 0), 20); return <g><rect x={p.x - 8} y={p.y - 44} width={16} height={44} rx={6} fill="#D93A35" /><rect x={p.x - 4} y={p.y - 52} width={8} height={9} rx={2} fill="#3A3A3A" /></g> })()}
+      {(() => { const p = up(toStage(P, doorU + DOOR_SIDE, 0), 86); return <g key={`bell-${bellKey}`} className={bellKey > 0 ? 'of-bell ringing' : 'of-bell'} style={{ transformOrigin: `${p.x}px ${p.y - 14}px` }}><path d={`M ${p.x - 12} ${p.y + 10} Q ${p.x - 12} ${p.y - 14} ${p.x} ${p.y - 14} Q ${p.x + 12} ${p.y - 14} ${p.x + 12} ${p.y + 10} Z`} fill="#E2B340" /><circle cx={p.x} cy={p.y + 13} r={4} fill="#B8892A" /></g> })()}
 
       {/* The task board's whiteboard in the manager's room (TaskBoard draws its notes on it) */}
       {boardCell && (
@@ -439,7 +444,7 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
           </g>
         )
       })}
-      {rooms.map(cell => <GlassWalls key={`g-${cell.zone.id}`} P={P} cell={cell} pal={pal} />)}
+      {layout.cells.filter(c => c.kind === 'room' || c.zone.walled).map(cell => <GlassWalls key={`g-${cell.zone.id}`} P={P} cell={cell} pal={pal} />)}
 
       {/* Night: the plan dims, the windows go dark, and lamps light each zone */}
       <polygon points={pts([up(left, WALL_H + 8), up(top, WALL_H + 8), up(right, WALL_H + 8), right, up(right, -SLAB), up(front, -SLAB), up(left, -SLAB)])} className="of-night" style={{ opacity: night * 0.38 }} />

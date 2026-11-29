@@ -1717,3 +1717,17 @@
   border-bottom: 1px solid #35363a;
   -webkit-app-region: no-drag;
 }
+
+/* Resident staff off duty (src/residentStaff.ts CALM_IDLE_STAFF): dimmed and a
+   little greyer, so the ones at work stand out; full again under the pointer,
+   where the tooltip names them and says what they are up to */
+.character-wrapper.staff-idle {
+  opacity: 0.5;
+  filter: saturate(0.55);
+  transition: opacity 0.25s ease, filter 0.25s ease;
+}
+.character-wrapper.staff-idle .char-body-group { pointer-events: auto; }
+.character-wrapper.staff-idle:hover { opacity: 1; filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .character-wrapper.staff-idle { transition: none; }
+}

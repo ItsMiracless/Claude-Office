@@ -35,6 +35,14 @@ export type { StaffMember }
 /** Prefix of an idle staff member's id */
 export const STAFF_PREFIX = 'staff-'
 
+/**
+ * Staff with nothing to do sit quietly at their own desks instead of going
+ * about the office (Irvin: the office felt too busy). They are drawn dimmed
+ * (Character.tsx, .staff-idle) so the ones at work stand out. false brings
+ * back the old routine: lunch, coffee, chats, strolls.
+ */
+export const CALM_IDLE_STAFF = true
+
 /** Free office desks an idle staff member leaves for real work before it sits at one */
 export const STAFF_DESK_RESERVE = 3
 
@@ -168,10 +176,27 @@ function tableSeat(room: RoomId, taken: ReadonlySet<string>, agents: readonly Ag
  */
 export function pickStaffActivity(
   agent: Agent, member: StaffMember, agents: readonly Agent[], open: ReadonlySet<RoomId> | undefined, random: () => number,
+  calm: boolean = CALM_IDLE_STAFF,
 ): StaffActivity | null {
   const taken = heldSpotIds(agents as Agent[])
   // Its own spot is not taken from itself
   if (agent.visitSpotId) taken.delete(agent.visitSpotId)
+
+  if (calm) {
+    // Off duty: sit still at its own desk (a hot desk when the plan gives it
+    // none) and stay there. Only when no desk is to be had (every one taken
+    // for real work) does it fall back to the routine below
+    const others = heldSpotIds(agents.filter(a => a.id !== agent.id) as Agent[])
+    const sitting = agent.visitSpotId && roomOf(agent) === OFFICE_ROOM && !others.has(agent.visitSpotId)
+    const ownId = staffDeskSpotId(member.agentType)
+    if (sitting && (agent.visitSpotId === ownId || !ownId)) return null
+    const own = ownDesk(member, taken)
+    if (own) return atSpot('desk', OFFICE_ROOM, own, t('ui.staff.desk'))
+    if (sitting && findSpot(agent.visitSpotId)?.spot.type === 'desk') return null
+    const reserved = reservedDeskIds()
+    const spare = freeSpots(OFFICE_ROOM, taken, 'desk').filter(d => !reserved.has(d.id))
+    if (spare.length) return atSpot('desk', OFFICE_ROOM, spare[0], t('ui.staff.desk'))
+  }
   const has = (room: RoomId) => room === OFFICE_ROOM || !!open?.has(room)
   const options: { weight: number; make: () => StaffActivity | null }[] = []
   const add = (weight: number, make: () => StaffActivity | null) => options.push({ weight, make })

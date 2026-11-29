@@ -56,6 +56,8 @@ export interface FloorZone {
   /** One entry per desk: BOSS, CLAUDE, GUEST or a staff agentType. At most 8 */
   desks: string[]
   props?: ZoneProp[]
+  /** A pod with low glass walls and a doorway in front, like the rooms along the back */
+  walled?: boolean
 }
 
 export interface FloorPlanConfig {
@@ -85,6 +87,8 @@ export const FLOOR_PLAN: FloorPlanConfig = {
     { id: 'website', label: 'Website', tone: 'sky', desks: ['website-maintainer', 'ui-ux-designer', 'backend-senior-engineer', 'qa-security-reviewer'] },
     { id: 'tools', label: 'Tools & Riset', tone: 'butter', desks: ['researcher', 'tools-officer'], props: ['shelf'] },
     { id: 'tamu', label: 'Tamu · Hot desk', tone: 'stone', desks: [GUEST, GUEST, GUEST, GUEST] },
+    // The dedicated TM Property team (Nadia, Kevin, Mira): a glass-walled room of its own
+    { id: 'tm-property', label: 'TM Property', tone: 'mint', desks: ['properti-designer', 'properti-engineer', 'properti-konten'], walled: true, props: ['plant'] },
   ],
 }
 
@@ -111,6 +115,13 @@ const BOTTOM = 30
 const PLAN_WIDTH = 1488
 /** How high the back walls stand (stage units) */
 export const WALL_H = 128
+/** The corridor door's leaf: half its width in floor units, and its height (stage units) */
+export const DOOR_HALF = 1.9
+export const DOOR_HEIGHT = 100
+/** The door's click target is at least this wide (% of the stage): 46 px of the 754 px stage */
+export const DOOR_MIN_W = 6.2
+/** How far along the wall the bell and the extinguisher hang from the door (floor units), clear of its click target */
+export const DOOR_SIDE = 7.2
 
 export interface Cell {
   zone: FloorZone
@@ -307,14 +318,19 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
 
   // ----- the door to the corridor: in the right-hand back wall, at the aisle behind the rooms -----
   const doorU = rowStart(depths, 1) - AISLE / 2
-  const doorFloor = pct(P, doorU, 0.35)
-  const leafTop = toStage(P, doorU - 1.2, 0)
-  const leafBottom = toStage(P, doorU + 1.2, 0)
+  // The leaf as drawn (OfficeFloor.tsx DOOR_HALF either side of doorU, DOOR_HEIGHT
+  // tall) and the click target round it, never narrower than a 44 px tap at
+  // the 754 px stage (DOOR_MIN_W %) so the door is easy to hit
+  const leafTop = toStage(P, doorU - DOOR_HALF, 0)
+  const leafBottom = toStage(P, doorU + DOOR_HALF, 0)
+  const leftPct = (leafTop.x / STAGE_W) * 100
+  const widthPct = ((leafBottom.x - leafTop.x) / STAGE_W) * 100
+  const w = Math.max(widthPct, DOOR_MIN_W)
   const doorRect = {
-    x: round1((leafTop.x / STAGE_W) * 100),
-    y: round1(((leafTop.y - 92) / STAGE_H) * 100),
-    w: round1(((leafBottom.x - leafTop.x) / STAGE_W) * 100),
-    h: round1(((leafBottom.y - leafTop.y + 92) / STAGE_H) * 100),
+    x: round1(leftPct - (w - widthPct) / 2),
+    y: round1(((leafTop.y - DOOR_HEIGHT - 6) / STAGE_H) * 100),
+    w: round1(w),
+    h: round1(((leafBottom.y - leafTop.y + DOOR_HEIGHT + 6) / STAGE_H) * 100),
   }
 
   // ----- walking graph -----
@@ -369,7 +385,8 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
     const w = add(`W-${spot.id}`, 0, 0)
     w.x = spot.x; w.y = spot.y
     const front = edgeStop.get(`${cell.zone.id}-front`)!
-    const back = edgeStop.get(`${cell.zone.id}-back`)
+    // A walled room is entered only by its doorway in front
+    const back = cell.kind === 'room' || cell.zone.walled ? undefined : edgeStop.get(`${cell.zone.id}-back`)
     const d = (o: Waypoint) => Math.hypot(o.x - spot.x, o.y - spot.y)
     link(w, back && d(back) < d(front) ? back : front)
   }
@@ -428,7 +445,7 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
   })
 
   // The bell by the door
-  furniture.push({ id: 'bell', type: 'hotspot', sprite: 'hotspot', ...offsetPct(pct(P, doorU + 2.4, 0), 0, -8), interactive: true, label: 'Bell' })
+  furniture.push({ id: 'bell', type: 'hotspot', sprite: 'hotspot', ...offsetPct(pct(P, doorU + DOOR_SIDE, 0), 0, -8), interactive: true, label: 'Bell' })
 
   // The task board on the manager's back wall: along the left-hand back wall (u = 0)
   const boardV1 = mgr.v0 + 1.6
@@ -452,7 +469,7 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
   const tvAt = wallPoint(P, owner, 'tv')
   furniture.push({ id: 'tv-monitor', type: 'hotspot', sprite: 'hotspot', ...tvAt, interactive: true, label: 'Dashboard' })
   furniture.push({ id: 'ship-it-poster', type: 'hotspot', sprite: 'hotspot', ...wallPoint(P, lounge, 'poster'), interactive: true, label: 'Ship It Poster' })
-  furniture.push({ id: 'fire-extinguisher', type: 'hotspot', sprite: 'hotspot', ...offsetPct(pct(P, doorU - 2.6, 0), 0, -4), interactive: true, label: 'Fire Extinguisher' })
+  furniture.push({ id: 'fire-extinguisher', type: 'hotspot', sprite: 'hotspot', ...offsetPct(pct(P, doorU - DOOR_SIDE, 0), 0, -4), interactive: true, label: 'Fire Extinguisher' })
 
   agentSpots.push(...activitySpots, ...doorSpots)
 
@@ -464,8 +481,8 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
   errands['kanban-board'] = pct(P, mgr.u0 + 2.4, (mgr.v0 + mgr.v1) / 2)
   errands['tv-monitor'] = pct(P, owner.u0 + 2.6, owner.v0 + 3.2)
   errands['ship-it-poster'] = pct(P, lounge.u0 + 2.8, lounge.v1 - 2.6)
-  errands['bell'] = pct(P, doorU + 2.4, 1.6)
-  errands['fire-extinguisher'] = pct(P, doorU - 2.6, 1.6)
+  errands['bell'] = pct(P, doorU + DOOR_SIDE, 1.6)
+  errands['fire-extinguisher'] = pct(P, doorU - DOOR_SIDE, 1.6)
 
   // The advent calendar: beside the poster on the lounge's back wall
   const aL = toStage(P, 0, lounge.v1 - 5.0)
@@ -497,7 +514,7 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
     errands,
     spriteScale,
     incident: {
-      daysSign: offsetPct(pct(P, doorU - 4.4, 0), 0, -9),
+      daysSign: offsetPct(pct(P, doorU + DOOR_SIDE + 5, 0), 0, -10),
       beacon: offsetPct(pct(P, doorU, 0), 0, -11),
       tv: tvAt,
       counter: { x: furniture.find(f => f.id === 'coffee')!.x, y: furniture.find(f => f.id === 'coffee')!.y },

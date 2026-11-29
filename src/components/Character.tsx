@@ -10,7 +10,7 @@ import ResilientImg from './ResilientImg'
 import EffectBubble from './EffectBubble'
 import { getEffect } from '../agentManager'
 import { seatLift } from '../deskChairs'
-import { staffMember, staffLabel } from '../residentStaff'
+import { isIdleStaff, staffMember, staffLabel } from '../residentStaff'
 import { ROLE_TO_CHAR, BOSS_ROLE } from '../config'
 import { getSpritePath, useTheme } from '../theme'
 import { useVariant } from '../incident'
@@ -263,7 +263,7 @@ const Character: React.FC<CharacterProps> = ({ agent, idleDurationMs = 0, zIndex
 
   return (
     <div
-      className={`character-wrapper state-${animState}${sitting ? ` seated seated-${directionRef.current.startsWith('rear') ? 'rear' : 'front'}` : ''}${mainState ? ` main-${mainState}` : ''}${scene ? ` scene-${scene.kind}` : ''}${onClick ? ' clickable' : ''}${inspected ? ' inspected' : ''}`}
+      className={`character-wrapper state-${animState}${sitting ? ` seated seated-${directionRef.current.startsWith('rear') ? 'rear' : 'front'}` : ''}${mainState ? ` main-${mainState}` : ''}${scene ? ` scene-${scene.kind}` : ''}${onClick ? ' clickable' : ''}${inspected ? ' inspected' : ''}${isIdleStaff(agent) ? ' staff-idle' : ''}`}
       style={{
         left: `${agent.position.x}%`,
         top: `${agent.position.y}%`,
