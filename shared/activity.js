@@ -108,8 +108,14 @@ const BROKEN = new RegExp(`^(${GLUE})\\b|\\b(${GLUE})\\s+(${GLUE})\\b`, 'i')
 /** A verb that needs what was cut out after it: "jalankan untuk PWA" */
 const ORPHAN_VERB = new RegExp(`^(jalankan|run|cek|check|periksa|baca|read|buka|open|edit|ubah|hapus|delete|tulis|write|perbaiki|fix|pasang|install)\\s+(${GLUE})\\b`, 'i')
 
-/** A command and its arguments, up to the next little word ("git push -u origin main" in "... ke GitHub") */
-const COMMAND = new RegExp(String.raw`(^|\s)(npm|npx|pnpm|yarn|node|python3?|pip3?|git|gh|curl|wget|ssh|scp|rsync|sudo|grep|pm2|systemctl|docker|vitest|jest|pytest)(\s+(?!(?:${GLUE})\b)\S+)*`, 'gi')
+/**
+ * A command and its arguments, up to the next little word ("git push -u origin
+ * main" in "... ke GitHub"). Its name is a whole word (GitHub, Dockerfile and
+ * Nodemailer stay), and sudo counts only in front of one ("cek apakah sudo
+ * diperlukan" stays).
+ */
+const COMMANDS = 'npm|npx|pnpm|yarn|node|python3?|pip3?|git|gh|curl|wget|ssh|scp|rsync|grep|pm2|systemctl|docker|vitest|jest|pytest|apt(?:-get)?|rm'
+const COMMAND = new RegExp(String.raw`(^|\s)(sudo\s+(-\S+\s+)*)?(${COMMANDS})(?=\s|$)(\s+(?!(?:${GLUE})\b)\S+)*`, 'gi')
 
 const VAGUE_TASKS = /^(picking up where they left off|working|done|task|tugas)$/i
 
@@ -173,16 +179,18 @@ const LEAD = /^[\s\u200b-\u200f\u2060\ufeff]+/
 const MACHINE_NOTICE = /^(\[(Subagent hand-back|SYSTEM NOTIFICATION|Request interrupted)|Caveat: The messages below were generated)/i
 
 /**
- * A tag at the very start: lower case with hyphens, a backslash after `<`
- * when neutralised ("<\\agent-message"), then its attributes
+ * A tag at the very start: a name with hyphens in any case, a backslash after
+ * `<` when neutralised ("<\\agent-message"), then its attributes, quoted
+ * either way or not at all
  */
-const LEAD_TAG = /^<\\?([a-z][a-z0-9]*(?:-[a-z0-9]+)*)((?:\s+[\w:-]+="[^"]*")*)\s*>/
+const LEAD_TAG = /^<\\?([a-z][a-z0-9]*(?:-[a-z0-9]+)*)((?:\s+[\w:-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*>/i
 
 /**
  * A prompt Claude Code wrote, not the boss: a worker's report, a reminder, a
  * task notification, a webhook, a wake-up, a slash command's echo. An
- * envelope is a tag at the start that has attributes, its own closing tag, or
- * a JSON body; "<system-reminder> muncul di chat" is the boss asking about one.
+ * envelope is a tag at the start that has attributes, its own closing tag, a
+ * JSON body, or another envelope inside it (an outer tag left open);
+ * "<system-reminder> muncul di chat" is the boss asking about one.
  */
 export function isMachinePrompt(text) {
   const s = String(text ?? '').replace(LEAD, '')
@@ -190,7 +198,8 @@ export function isMachinePrompt(text) {
   const tag = LEAD_TAG.exec(s)
   if (!tag) return false
   const [open, name, attrs] = tag
-  return !!attrs.trim() || new RegExp(`<\\\\?/${name}>`).test(s) || /^\s*[{[]/.test(s.slice(open.length))
+  const body = s.slice(open.length)
+  return !!attrs.trim() || new RegExp(`<\\\\?/${name}>`, 'i').test(body) || /^\s*[{[]/.test(body) || (/^\s*</.test(body) && isMachinePrompt(body))
 }
 
 /** The sender id in `<agent-message from="...">`, when there is one */

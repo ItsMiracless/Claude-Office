@@ -130,6 +130,17 @@ describe('context: whose work, for what, handed to whom', () => {
     expect(taskLine('Explorer: cek `src/`', 'Explorer')).toBe('')
   })
 
+  it('a command is a whole word: a name that starts like one stays', () => {
+    expect(topicOf('push ke GitHub')).toBe('push ke GitHub')
+    expect(topicOf('migrasi repo ke GitLab')).toBe('migrasi repo ke GitLab')
+    expect(topicOf('rapikan Dockerfile')).toBe('rapikan Dockerfile')
+    expect(topicOf('kirim email lewat Nodemailer')).toBe('kirim email lewat Nodemailer')
+    expect(topicOf('rotasi token ghp_x untuk CI')).toBe('rotasi token ghp_x untuk CI')
+    // sudo is a word of a sentence here, not a command with arguments
+    expect(topicOf('cek apakah sudo diperlukan')).toBe('cek apakah sudo diperlukan')
+    expect(topicOf('jalankan sudo apt update di VPS')).toBe('')
+  })
+
   it('topicOf drops the name, code and ids', () => {
     expect(topicOf('Dion: deploy `deploy/x` sha 9cbfb4b1e2 ke server', 'Dion')).toBe('deploy ke server')
     // Sasha's sweep: an IP and the empty brackets it leaves, a dotfile, a command, a broken sentence
@@ -182,6 +193,13 @@ describe('prompts that are not the boss', () => {
       '\u200d<task-notification><task-id>b</task-id></task-notification>',
       '\u2060<webhook-payload>{"a":1}</webhook-payload>',
       '\u200b \ufeff<agent-message from="a1">x</agent-message>',
+      // upper case, single-quoted and unquoted attributes
+      '<System-Reminder>x</System-Reminder>',
+      "<agent-message from='a1b2c3'>x</agent-message>",
+      '<wake reason=timer>',
+      '<child-session-event session=s1 kind="failed">',
+      // an outer tag left open around another envelope
+      '<system-reminder>\n<agent-message from="a1">laporan</agent-message>',
     ]) expect(isMachinePrompt(s), s).toBe(true)
     expect(promptAgentId(report)).toBe('aecff43ffb1ad6c89')
     expect(promptAgentId('<\\agent-message from="a7c3e9f1b2d4">x</agent-message>')).toBe('a7c3e9f1b2d4')

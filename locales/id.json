@@ -399,6 +399,8 @@
       "clockedInMsg": "🤖 sudah masuk",
       "clockedInProject": "🤖 sudah masuk · {project}",
       "bossClockedIn": "👑 masuk kantor",
+      "demoBossClockedIn": "👑 masuk kantor, ayo mulai kerja",
+      "demoBossClockedInOffice": "👑 Bos Terbaik Sedunia masuk kantor, ayo jual kertas",
       "clockedOut": "sudah pulang",
       "clockedOutMsg": "👋 sudah pulang",
       "clockedOutAway": "pulang selagi kita tidak ada",

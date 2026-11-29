@@ -397,6 +397,8 @@
       "clockedInMsg": "🤖 clocked in",
       "clockedInProject": "🤖 clocked in · {project}",
       "bossClockedIn": "👑 clocked in",
+      "demoBossClockedIn": "👑 clocked in, lets get to work",
+      "demoBossClockedInOffice": "👑 World's Best Boss clocked in, let's sell some paper",
       "clockedOut": "clocked out",
       "clockedOutMsg": "👋 clocked out",
       "clockedOutAway": "clocked out while we were away",
