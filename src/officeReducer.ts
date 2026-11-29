@@ -662,6 +662,17 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
   }
 }
 
+/** The same character under another id (a staff member between a main session and a subagent run) */
+function renameAgent(state: OfficeState, from: string, to: string, patch: Partial<Agent>, env: OfficeEnv): OfficeState {
+  return {
+    ...state,
+    agents: state.agents.map(a => (a.id === from ? { ...a, ...patch, id: to } : a)),
+    lobby: state.lobby.map(x => (x === from ? to : x)),
+    meta: { ...without(state.meta, from), [to]: state.meta[from] ?? newMeta(env.now) },
+    pendingStatus: from in state.pendingStatus ? { ...without(state.pendingStatus, from), [to]: state.pendingStatus[from] } : state.pendingStatus,
+  }
+}
+
 /**
  * A resident staff member's job is done: it gives up its desk and the real
  * agent's id and, where it stands, goes back to its office routine.
@@ -670,18 +681,11 @@ function releaseStaff(state: OfficeState, agent: Agent, member: StaffMember, eff
   // A main session it played has left while its own subagent runs still work: it stays at work for them
   const left = isMainAgent(agent) ? agent.runs?.filter(r => r !== agent.id) : undefined
   if (left?.length) {
-    const id = left[0]
-    const worker: Agent = {
-      ...agent, id, runs: left.length > 1 ? left : undefined,
-      mainState: undefined, mains: undefined, needsYou: undefined, waitingOn: undefined, sessionId: undefined, project: undefined,
-    }
     return {
-      state: {
-        ...state,
-        agents: state.agents.map(a => (a.id === agent.id ? worker : a)),
-        lobby: state.lobby.map(x => (x === agent.id ? id : x)),
-        meta: { ...without(state.meta, agent.id), [id]: state.meta[agent.id] ?? newMeta(env.now) },
-      },
+      state: renameAgent(state, agent.id, left[0], {
+        runs: left.length > 1 ? left : undefined,
+        mainState: undefined, mains: undefined, needsYou: undefined, waitingOn: undefined, sessionId: undefined, project: undefined,
+      }, env),
       effects: [],
     }
   }
@@ -916,7 +920,7 @@ function sessionView(state: OfficeState, sessionId: string): MainView | undefine
 }
 
 function viewOf(a: Agent, at: number): MainView {
-  return { mainState: a.mainState, needsYou: a.needsYou, waitingOn: a.waitingOn, statusText: a.statusText, lastFailed: a.lastFailed, at }
+  return { mainState: a.mainState, needsYou: a.needsYou, waitingOn: a.waitingOn, statusText: a.statusText, lastFailed: a.lastFailed, project: a.project, at }
 }
 
 /** What a shared Claude shows: the session that needs you most, the latest one on a tie */
@@ -929,7 +933,7 @@ function topSession(mains: Record<string, MainView>): [string, MainView] {
 /** Redraw a shared Claude from its sessions (after one changed, joined or left) */
 function showTop(state: OfficeState, id: string, mains: Record<string, MainView>, env: OfficeEnv, since?: number): OfficeState {
   const [sid, top] = topSession(mains)
-  const cur = { ...state, agents: state.agents.map(a => (a.id === id ? { ...a, mains, sessionId: sid } : a)) }
+  const cur = { ...state, agents: state.agents.map(a => (a.id === id ? { ...a, mains, sessionId: sid, project: top.project ?? a.project } : a)) }
   return applyMain(cur, id, { mainState: top.mainState ?? null, needsYou: top.needsYou, waitingOn: top.waitingOn, statusText: top.statusText, lastFailed: top.lastFailed, since }, env)
 }
 
@@ -947,9 +951,23 @@ function applySession(state: OfficeState, sessionId: string, patch: MainPatch, e
     waitingOn: mainState === 'waiting' || keep ? (patch.waitingOn ?? prev.waitingOn) : undefined,
     statusText: patch.statusText ?? prev.statusText,
     lastFailed: patch.lastFailed ?? prev.lastFailed,
+    project: prev.project,
     at: env.now,
   }
   return showTop(state, agent.id, { ...agent.mains, [sessionId]: view }, env, patch.since)
+}
+
+/**
+ * A session's project is known anew (a resume, a reload, a cd): a shared
+ * character keeps it on that session's entry and wears it only while that
+ * session is the one it shows (showTop puts it on when it is).
+ */
+function setSessionProject(state: OfficeState, sessionId: string, project: string | undefined): OfficeState {
+  const agent = findMain(state, sessionId)
+  if (!agent || !project) return state
+  const mains = agent.mains && { ...agent.mains, [sessionId]: { ...(agent.mains[sessionId] ?? { at: 0 }), project } }
+  const shown = !mains || agent.sessionId === sessionId
+  return { ...state, agents: state.agents.map(a => (a.id === agent.id ? { ...a, ...(mains ? { mains } : {}), ...(shown ? { project } : {}) } : a)) }
 }
 
 /** A session leaves a shared Claude (true), or the Claude is its own (false: the caller walks it out) */
@@ -1073,27 +1091,36 @@ function ensureClaude(state: OfficeState, sessionId: string, info: SessionFields
 
   // One Claude per project: another session of a repo that has its Claude (PC, cloud, a second terminal) joins it
   const id = mainId(sessionId)
-  const mate = state.agents.find(a => isMainAgent(a) && a.state !== 'completed' && (a.id === id || (!!project && a.project === project)))
+  const member = staffForProject(project)
+  // The member playing main sessions already carries one (any project): this session joins it too
+  const mate = state.agents.find(a => isMainAgent(a) && a.state !== 'completed'
+    && (a.id === id || (!!project && a.project === project) || (!!member && a.staffType === member.agentType)))
   if (mate) {
-    const mains = { ...(mate.mains ?? { [mate.sessionId ?? sessionId]: viewOf(mate, env.now) }), [sessionId]: { at: env.now } }
+    const mains = { ...(mate.mains ?? { [mate.sessionId ?? sessionId]: viewOf(mate, env.now) }), [sessionId]: { at: env.now, project } }
     let joined = showTop(state, mate.id, mains, env)
     if (info.main) joined = applySession(joined, sessionId, fromServerMain(info.main), env)
     return { state: joined, effects: [], created: false }
   }
 
-  // A project mapped to a resident staff member (claude-workspace: Elaine): that member plays the session
-  const member = staffForProject(project)
-  const idle = member && state.agents.find(a => a.id === staffAgentId(member.agentType))
-  if (member && idle && project) {
-    const r = claimStaff(state, idle, member, {
-      id, sessionId, project, model: info.model,
-      task: `${member.title ?? member.name} · ${project}`,
-      statusText: t('ui.office.clockedIn'),
-    }, env, false)
-    let next = r.state
+  // A project mapped to a resident staff member ("*": every session, Elaine): that member plays the session
+  const staff = member && state.agents.find(a => a.staffType === member.agentType && a.state !== 'completed')
+  if (member && staff) {
+    const fields = { sessionId, project, ...(info.model ? { model: info.model } : {}) }
+    let next: OfficeState
+    if (isIdleStaff(staff)) {
+      next = claimStaff(state, staff, member, {
+        id, ...fields,
+        task: `${member.title ?? member.name}${project ? ` · ${project}` : ''}`,
+        statusText: t('ui.office.clockedIn'),
+      }, env, false).state
+    } else {
+      // At work as a subagent: it takes the session where it sits, and keeps its runs (releaseStaff)
+      next = renameAgent(state, staff.id, id, { ...fields, runs: [id, ...(staff.runs ?? [staff.id])] }, env)
+    }
     if (info.main) next = applyMain(next, id, fromServerMain(info.main), env)
     const lead = next.agents.find(a => a.id === id)!
-    return { state: next, effects: [...r.effects, claudeMsg(next, lead, t('ui.office.clockedInProject', { project }))], created: true }
+    const line = project ? t('ui.office.clockedInProject', { project }) : t('ui.office.clockedInMsg')
+    return { state: next, effects: [claudeMsg(next, lead, line)], created: true }
   }
 
   const existing = state.agents.find(a => a.id === id)
@@ -1476,7 +1503,8 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
           if (!r.created) {
             const id = claudeIdFor(cur, s.id)
             if (s.main) cur = applySession(cur, s.id, fromServerMain(s.main), env)
-            cur = { ...cur, agents: cur.agents.map(a => (a.id === id ? { ...a, project: s.project ?? a.project, model: s.model ?? a.model } : a)) }
+            cur = setSessionProject(cur, s.id, s.project)
+            cur = { ...cur, agents: cur.agents.map(a => (a.id === id ? { ...a, model: s.model ?? a.model } : a)) }
           }
         }
       }
@@ -1642,8 +1670,8 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
       let cur = r.state
       const id = claudeIdFor(cur, sid)
       if (action.main) cur = applySession(cur, sid, fromServerMain(action.main), env)
-      const project = action.project ?? projectFromCwd(action.cwd)
-      cur = { ...cur, agents: cur.agents.map(a => (a.id === id ? { ...a, project: project ?? a.project, model: action.model ?? a.model } : a)) }
+      cur = setSessionProject(cur, sid, action.project ?? projectFromCwd(action.cwd))
+      cur = { ...cur, agents: cur.agents.map(a => (a.id === id ? { ...a, model: action.model ?? a.model } : a)) }
       return { state: cur, effects: r.effects }
     }
 
@@ -1876,9 +1904,10 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
       const project = projectFromCwd(action.cwd) ?? action.project
       if (!project) return none
       const ensured = ensureClaude(state, sid, { project, cwd: action.cwd }, env)
-      const cur = ensured.state
+      const cur = setSessionProject(ensured.state, sid, project)
       return {
-        state: { ...cur, agents: cur.agents.map(a => (a.sessionId === sid && a.state !== 'completed' ? { ...a, project } : a)) },
+        // Its workers follow; its Claude (maybe shared with other sessions) through setSessionProject
+        state: { ...cur, agents: cur.agents.map(a => (a.sessionId === sid && a.state !== 'completed' && !isMainAgent(a) ? { ...a, project } : a)) },
         effects: ensured.effects,
       }
     }

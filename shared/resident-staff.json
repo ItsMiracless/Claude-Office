@@ -1,5 +1,5 @@
 [
-  { "agentType": "elaine",                  "name": "Elaine",   "title": "Kepala Tim",       "role": "ai-engineer",          "manager": true, "mainSessionProjects": ["claude-workspace"], "sprite": "employee-2" },
+  { "agentType": "elaine",                  "name": "Elaine",   "title": "Kepala Tim",       "role": "ai-engineer",          "manager": true, "mainSessionProjects": ["*"], "sprite": "employee-2" },
   { "agentType": "pajak-analis-data",       "name": "Bebong",   "title": "Analis Pajak",     "role": "database-architect" },
   { "agentType": "pajak-riset-regulasi",    "name": "Ricky",    "title": "Riset Pajak",      "role": "architect-reviewer" },
   { "agentType": "pajak-sp2dk-pemeriksaan", "name": "Robin",    "title": "SP2DK",            "role": "security-auditor" },

@@ -56,6 +56,9 @@ const session = (sessionId: string) => ({ type: 'session_started' as const, sess
 
 afterEach(() => { setStaffRoster(undefined) })
 
+/** The roster without anyone playing the main sessions: each session then seats a Claude (a real worker taking a desk) */
+const sessionsSeatClaudes = () => setStaffRoster(getStaffRoster().map(({ mainSessionProjects: _, ...m }) => m))
+
 describe('roster (shared/staff.js)', () => {
   it('defaults to the owner\'s sixteen agents, with Elaine as the team lead', () => {
     const list = getStaffRoster()
@@ -159,6 +162,7 @@ describe('idle staff', () => {
   })
 
   it('leave enough desks free for real work, and give up a desk they only sit at', () => {
+    sessionsSeatClaudes()
     let s = office()
     const desks = new Set(MAIN_ROOM.agentSpots.filter(sp => sp.type === 'desk').map(sp => sp.id))
     const sitting = s.agents.filter(a => isIdleStaff(a) && desks.has(a.visitSpotId ?? ''))
@@ -328,7 +332,7 @@ describe('called in, then back to the routine', () => {
     expect(isIdleStaff(s.agents.find(a => a.staffType === 'airbnb-analis')!)).toBe(false)
   })
 
-  it('a busy day of generic, repeated and stale workers still shows the boss, the 16 staff and the session\'s Claude', () => {
+  it('a busy day of generic, repeated and stale workers still shows the boss and the 16 staff (Elaine plays the session)', () => {
     let s = reduceOffice(office(), session('s1'), env()).state
     const generic = ['general-purpose', 'Explore', 'Plan', 'fork', 'web-fetch', 'claude', 'claude-code-guide', 'caveman:cavecrew-investigator', 'statusline-setup']
     generic.forEach((t, i) => { s = reduceOffice(s, spawn(t, `g-${i}`), env()).state })
@@ -340,7 +344,7 @@ describe('called in, then back to the routine', () => {
         { id: 'll-0', name: 'Linglong', role: 'code-reviewer', task: 'audit', state: 'working', agentType: 'backend-senior-engineer', sessionId: 's1' }],
       sessions: [{ id: 's1', project: 'claude-workspace', state: 'active' }],
     } as never, env()).state
-    expect(s.agents).toHaveLength(1 + 16 + 1)
+    expect(s.agents).toHaveLength(1 + 16)
     expect(s.agents.filter(a => a.name === 'Linglong')).toHaveLength(1)
   })
 
@@ -368,6 +372,7 @@ describe('called in, then back to the routine', () => {
   })
 
   it('waits in the lobby when every desk is taken', () => {
+    sessionsSeatClaudes()
     let s = office()
     // Every desk but the boss's and the Claude's (src/floorPlan.ts), then some
     const desks = MAIN_ROOM.agentSpots.filter(sp => sp.type === 'desk').length

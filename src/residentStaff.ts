@@ -68,9 +68,13 @@ export function staffMember(agentType: string | undefined): StaffMember | undefi
   return agentType ? roster.find(m => m.agentType === agentType) : undefined
 }
 
-/** The roster member who plays a project's main session (`mainSessionProjects`), if any */
+/**
+ * The roster member who plays a project's main session (`mainSessionProjects`), if any.
+ * A member naming the project wins over one with "*" (every session, with a project or not).
+ */
 export function staffForProject(project: string | undefined): StaffMember | undefined {
-  return project ? roster.find(m => m.mainSessionProjects?.includes(project)) : undefined
+  return (project ? roster.find(m => m.mainSessionProjects?.includes(project)) : undefined)
+    ?? roster.find(m => m.mainSessionProjects?.includes('*'))
 }
 
 /** The character base an agent is drawn with: its staff member's own sprite, else its role's */

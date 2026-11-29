@@ -73,6 +73,8 @@ export interface MainView {
   waitingOn?: number
   statusText?: string
   lastFailed?: boolean
+  /** The session's own project: a character shared by sessions of several projects wears the shown one's */
+  project?: string
   at: number
 }
 

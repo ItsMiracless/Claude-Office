@@ -15,7 +15,10 @@ import {
 import { initialStaff, isIdleStaff, setStaffRoster, staffAgentId, staffForProject } from '../src/residentStaff'
 import { staffRoster } from '../shared/staff.js'
 import { isMainAgent, mainId, claudeSessions } from '../src/mainState'
-import { pillLabel } from '../src/components/SessionStrip'
+import SessionStrip, { pillLabel, pillTooltip, sessionLabel } from '../src/components/SessionStrip'
+import { permissionWhere } from '../src/components/PermissionCard'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { createAgent } from '../src/agentManager'
 import type { Agent } from '../src/types'
 
@@ -47,15 +50,16 @@ const WS2 = { sessionId: 'ws-2', project: 'claude-workspace', cwd: '/home/irvin/
 const OTHER = { sessionId: 'ain-1', project: 'ain-management', cwd: '/home/user/ain-management' }
 
 const claudeSprites = (s: OfficeState) => s.agents.filter(a => a.role === CLAUDE_ROLE && a.state !== 'completed')
+const strip = (sessions: unknown[], agents: Agent[]) => renderToStaticMarkup(React.createElement(SessionStrip, { sessions, agents } as never))
 const elaine = (s: OfficeState) => s.agents.find(a => a.staffType === 'elaine')!
 
 afterEach(() => { setStaffRoster(undefined) })
 
 describe('mapping (shared/staff.js mainSessionProjects)', () => {
-  it('the default roster maps claude-workspace to Elaine', () => {
-    expect(staffForProject('claude-workspace')).toMatchObject({ agentType: 'elaine', name: 'Elaine' })
-    expect(staffForProject('ain-management')).toBeUndefined()
-    expect(staffForProject(undefined)).toBeUndefined()
+  it('the default roster maps every main session to Elaine ("*"), with or without a project', () => {
+    for (const p of ['claude-workspace', 'ain-management', 'scratchpad', 'user', '.claude', undefined]) {
+      expect(staffForProject(p)).toMatchObject({ agentType: 'elaine', name: 'Elaine' })
+    }
   })
 
   it('is cleaned like the rest of an entry, and can be set from office.config.json', () => {
@@ -65,6 +69,7 @@ describe('mapping (shared/staff.js mainSessionProjects)', () => {
     setStaffRoster([{ agentType: 'elaine', name: 'Elaine', role: 'ai-engineer', manager: true, mainSessionProjects: ['ain-management'] }])
     expect(staffForProject('ain-management')?.name).toBe('Elaine')
     expect(staffForProject('claude-workspace')).toBeUndefined()
+    expect(staffForProject(undefined)).toBeUndefined()
   })
 })
 
@@ -175,8 +180,111 @@ describe('a claude-workspace session is played by Elaine', () => {
   })
 })
 
+describe('never a second Elaine', () => {
+  it('through sessions of any project, Elaine subagent runs, ends and resumes: one Elaine, no Claude, at every step', () => {
+    const steps: OfficeAction[] = [
+      { type: 'agent_spawned', agent: { id: 'e-1', name: 'x', role: 'general-purpose', task: 't', agentType: 'elaine', sessionId: 'ws-1' } },
+      { type: 'session_started', ...WS },
+      { type: 'session_started', ...OTHER },
+      { type: 'agent_spawned', agent: { id: 'e-2', name: 'x', role: 'general-purpose', task: 't', agentType: 'elaine', sessionId: 'ain-1' } },
+      { type: 'session_cwd', sessionId: 'ws-1', cwd: '/home/user' } as never,
+      { type: 'session_ended', sessionId: 'ws-1' },
+      { type: 'session_claude_leave', sessionId: 'ws-1', endedAt: T0 + 60_000 },
+      { type: 'agent_completed', agentId: 'e-1' },
+      { type: 'session_started', sessionId: 'tmp-1', cwd: '/tmp/x/scratchpad' },
+      { type: 'session_ended', sessionId: 'ain-1' },
+      { type: 'session_claude_leave', sessionId: 'ain-1', endedAt: T0 + 60_000 },
+      { type: 'agent_spawned', agent: { id: 'e-3', name: 'x', role: 'general-purpose', task: 't', agentType: 'elaine', sessionId: 'tmp-1' } },
+      { type: 'agent_completed', agentId: 'e-2' },
+      { type: 'session_ended', sessionId: 'tmp-1' },
+      { type: 'session_claude_leave', sessionId: 'tmp-1', endedAt: T0 + 60_000 },
+      { type: 'agent_completed', agentId: 'e-3' },
+    ]
+    let s = office()
+    const ended: Record<string, number> = {}
+    steps.forEach((step, i) => {
+      const now = T0 + (i + 1) * 60_000
+      if (step.type === 'session_ended') ended[step.sessionId!] = now
+      const a = step.type === 'session_claude_leave' ? { ...step, endedAt: ended[step.sessionId] } : step
+      s = reduceOffice(s, a, env({ now })).state
+      expect(s.agents.filter(x => x.staffType === 'elaine' || x.name === 'Elaine'), a.type).toHaveLength(1)
+      expect(claudeSprites(s), a.type).toHaveLength(0)
+    })
+    expect(isIdleStaff(elaine(s))).toBe(true)
+  })
+})
+
+describe('every main session is Elaine ("*")', () => {
+  const sessions = [
+    WS, OTHER,
+    { sessionId: 'tmp-1', cwd: '/tmp/claude-0/-home-user-claude-workspace/abc/scratchpad' },
+    { sessionId: 'home-1', cwd: '/home/user' },
+    { sessionId: 'bare-1' },
+  ]
+
+  it('repos, a scratchpad, /home/user and a session with no cwd: one Elaine, no Claude', () => {
+    const s0 = office()
+    const { state } = run(s0, sessions.map(x => ({ type: 'session_started' as const, ...x })))
+    expect(claudeSprites(state)).toHaveLength(0)
+    expect(state.agents).toHaveLength(s0.agents.length)
+    expect(claudeSessions(elaine(state)).sort()).toEqual(sessions.map(x => x.sessionId).sort())
+  })
+
+  it('cd in the middle of a session (to a scratchpad, to /home/user) seats no Claude either', () => {
+    const { state } = run(office(), [
+      { type: 'session_started', ...WS },
+      { type: 'session_started', ...OTHER },
+      { type: 'session_cwd', sessionId: 'ws-1', cwd: '/tmp/claude-0/x/scratchpad' } as never,
+      { type: 'session_cwd', sessionId: 'ain-1', cwd: '/home/user' } as never,
+      { type: 'session_cwd', sessionId: 'new-1', cwd: '/home/user/elements' } as never,
+      { type: 'agent_working', sessionId: 'new-2', cwd: '/home/user', status: 'Bash ls' },
+    ])
+    expect(claudeSprites(state)).toHaveLength(0)
+    expect(state.agents.filter(a => a.staffType === 'elaine')).toHaveLength(1)
+    expect(claudeSessions(elaine(state)).sort()).toEqual(['ain-1', 'new-1', 'new-2', 'ws-1'])
+  })
+
+  it('she leaves the sessions one by one and is back on her routine after the last', () => {
+    let { state } = run(office(), [{ type: 'session_started', ...WS }, { type: 'session_started', ...OTHER }])
+    state = run(state, [{ type: 'session_ended', sessionId: 'ain-1' }, { type: 'session_claude_leave', sessionId: 'ain-1', endedAt: T0 }]).state
+    expect(claudeSessions(elaine(state))).toEqual(['ws-1'])
+    state = run(state, [{ type: 'session_ended', sessionId: 'ws-1' }, { type: 'session_claude_leave', sessionId: 'ws-1', endedAt: T0 }]).state
+    expect(isIdleStaff(elaine(state))).toBe(true)
+    expect(claudeSprites(state)).toHaveLength(0)
+  })
+
+  it('a session that starts while Elaine works as a subagent joins her there: still no Claude', () => {
+    let { state } = run(office(), [
+      { type: 'agent_spawned', agent: { id: 'agent-e', name: 'x', role: 'general-purpose', task: 't', agentType: 'elaine', sessionId: 'ws-1' } },
+      { type: 'session_started', ...OTHER },
+    ])
+    expect(claudeSprites(state)).toHaveLength(0)
+    expect(state.agents.filter(a => a.staffType === 'elaine')).toHaveLength(1)
+    expect(isMainAgent(elaine(state))).toBe(true)
+    // The run ends: she keeps the session
+    state = run(state, [{ type: 'agent_completed', agentId: 'agent-e' }], T0 + 60_000).state
+    expect(elaine(state).id).toBe(mainId('ain-1'))
+    // The session ends: back to her routine
+    state = run(state, [{ type: 'session_ended', sessionId: 'ain-1' }, { type: 'session_claude_leave', sessionId: 'ain-1', endedAt: T0 + 60_000 }], T0 + 60_000).state
+    expect(isIdleStaff(elaine(state))).toBe(true)
+  })
+
+  it('unhooked (registry-only) sessions of any project seat nobody', () => {
+    const s0 = office()
+    const { state } = run(s0, [
+      { type: 'session_started', ...OTHER, hooked: false },
+      { type: 'session_started', sessionId: 'home-1', cwd: '/home/user', hooked: false },
+      { type: 'snapshot', activeAgents: [], sessions: [{ id: 'ain-1', project: 'ain-management', state: 'active', hooked: false }, { id: 'home-1', cwd: '/home/user', state: 'active', hooked: false }] } as never,
+    ])
+    expect(claudeSprites(state)).toHaveLength(0)
+    expect(isIdleStaff(elaine(state))).toBe(true)
+    expect(state.agents).toHaveLength(s0.agents.length)
+  })
+})
+
 describe('everything else as before', () => {
-  it('another project still gets its own Claude', () => {
+  it('with Elaine mapped to one project only, another project still gets its own Claude', () => {
+    setStaffRoster([{ agentType: 'elaine', name: 'Elaine', role: 'ai-engineer', manager: true, mainSessionProjects: ['claude-workspace'] }])
     const { state } = run(office(), [{ type: 'session_started', ...WS }, { type: 'session_started', ...OTHER }])
     expect(claudeSprites(state).map(a => a.project)).toEqual(['ain-management'])
     expect(claudeSprites(state)[0].name).toBe('Claude')
@@ -207,17 +315,184 @@ describe('session pill', () => {
   it('a mapped project\'s pill is labelled with the staff member, hooked or not', () => {
     expect(pillLabel({ id: 'ws-1', project: 'claude-workspace' } as never)).toBe('Elaine')
     expect(pillLabel({ id: 'ws-1', hooked: false, cwd: '/home/user/claude-workspace' } as never)).toBe('Elaine')
-    expect(pillLabel({ id: 'ain-1', project: 'ain-management' } as never)).toBe('ain-management')
+    expect(pillLabel({ id: 'ain-1', project: 'ain-management' } as never)).toBe('Elaine')
   })
 
-  it('several sessions played by Elaine (PC + cloud) get a number each; one alone stays "Elaine"', () => {
-    const pc = { id: 'ws-1', project: 'claude-workspace' } as never
-    const cloud = { id: 'ws-2', cwd: '/home/user/claude-workspace', hooked: false } as never
-    const other = { id: 'ain-1', project: 'ain-management' } as never
-    const all = [pc, other, cloud]
-    expect(pillLabel(pc, all)).toBe('Elaine · 1')
-    expect(pillLabel(cloud, all)).toBe('Elaine · 2')
-    expect(pillLabel(other, all)).toBe('ain-management')
-    expect(pillLabel(pc, [pc, other])).toBe('Elaine')
+  it('however many sessions Elaine plays, the strip shows one "Elaine" pill with the most urgent state', () => {
+    const sessions = [
+      { id: 'ws-1', project: 'claude-workspace', state: 'active', startedAt: 1, main: { state: 'working', since: T0 } },
+      { id: 'ain-1', project: 'ain-management', state: 'active', startedAt: 2, main: { state: 'needs-you', since: T0, needsYou: { kind: 'permission', toolName: 'Bash' } } },
+      { id: 'h-1', cwd: '/home/user', hooked: false, state: 'active', startedAt: 3, main: { state: 'idle', since: T0 } },
+      { id: 'old-1', project: 'x', state: 'ended', startedAt: 0 },
+    ]
+    const html = strip(sessions, [])
+    expect(html.match(/class="session-pill /g)).toHaveLength(1)
+    expect(html).toContain('>Elaine<')
+    expect(html).not.toMatch(/Elaine · \d/)
+    expect(html).toContain('data-main-state="needs-you"')
+    expect(html).toContain('data-session-id="ain-1"')
+    // The tooltip names every session it stands for
+    for (const p of ['claude-workspace', 'ain-management', 'user']) expect(html).toContain(p)
+    // Priority: error over working over waiting over idle
+    const st = (state: string) => ({ id: `s-${state}`, project: state, state: 'active', main: { state, since: T0 } })
+    expect(strip([st('idle'), st('waiting'), st('working'), st('error')], [])).toContain('data-main-state="error"')
+    expect(strip([st('idle'), st('waiting'), st('working')], [])).toContain('data-main-state="working"')
+    expect(strip([st('idle'), st('waiting')], [])).toContain('data-main-state="waiting"')
+  })
+
+  it('the pill follows Elaine in the office (her state is already the most urgent of her sessions)', () => {
+    const { state } = run(office(), [
+      { type: 'session_started', ...WS },
+      { type: 'session_started', ...OTHER },
+      { type: 'session_needs_you', ...OTHER, kind: 'permission', toolName: 'Bash', summary: 'git push' },
+    ])
+    const html = strip([{ id: 'ws-1', project: 'claude-workspace', state: 'active' }, { id: 'ain-1', project: 'ain-management', state: 'active' }], state.agents)
+    expect(html.match(/class="session-pill /g)).toHaveLength(1)
+    expect(html).toContain('data-main-state="needs-you"')
+  })
+
+  it('sessions nobody plays keep a pill each', () => {
+    setStaffRoster([{ agentType: 'elaine', name: 'Elaine', role: 'ai-engineer', mainSessionProjects: ['claude-workspace'] }])
+    const html = strip([
+      { id: 'ws-1', project: 'claude-workspace', state: 'active' }, { id: 'ws-2', project: 'claude-workspace', state: 'active' },
+      { id: 'a-1', project: 'a', state: 'active' }, { id: 'b-1', project: 'b', state: 'active' },
+    ], [])
+    expect(html.match(/class="session-pill /g)).toHaveLength(3)
+  })
+
+  it('the pill\'s tooltip still names the project, so the owner knows which session it is', () => {
+    expect(pillTooltip({ id: 'ain-1', project: 'ain-management' } as never, undefined, 0, 0, [])).toContain('ain-management')
+    expect(pillTooltip({ id: 'h-1', cwd: '/home/user', hooked: false } as never, undefined, 0, 0, [])).toContain('user')
+  })
+})
+
+describe('an exact project wins over "*"', () => {
+  const roster = [
+    { agentType: 'elaine', name: 'Elaine', role: 'ai-engineer', manager: true, mainSessionProjects: ['*'] },
+    { agentType: 'airbnb-analis', name: 'Valen', role: 'general-purpose', mainSessionProjects: ['ain-management'] },
+  ]
+
+  it('in the lookup, whichever comes first in the roster', () => {
+    setStaffRoster(roster)
+    expect(staffForProject('ain-management')?.name).toBe('Valen')
+    expect(staffForProject('scratchpad')?.name).toBe('Elaine')
+    setStaffRoster([...roster].reverse())
+    expect(staffForProject('ain-management')?.name).toBe('Valen')
+  })
+
+  it('in the office: the named project is that member\'s, every other session Elaine\'s, no Claude', () => {
+    setStaffRoster(roster)
+    const { state } = run(office(), [
+      { type: 'session_started', ...OTHER },
+      { type: 'session_started', sessionId: 'tmp-1', cwd: '/tmp/claude-0/x/scratchpad' },
+    ])
+    expect(state.agents.find(a => a.staffType === 'airbnb-analis')!.id).toBe(mainId('ain-1'))
+    expect(claudeSessions(elaine(state))).toEqual(['tmp-1'])
+    expect(claudeSprites(state)).toHaveLength(0)
+  })
+})
+
+describe('one Elaine for many projects: her project tag follows the session she shows', () => {
+  it('needs-you on the first of two sessions tags her with that session\'s project, not the last one to start', () => {
+    const { state } = run(office(), [
+      { type: 'session_started', ...OTHER },
+      { type: 'session_started', ...WS },
+      { type: 'session_needs_you', ...OTHER, kind: 'permission', toolName: 'Bash', summary: 'ls' },
+    ], T0 + 1000)
+    expect(elaine(state)).toMatchObject({ sessionId: 'ain-1', project: 'ain-management' })
+  })
+
+  it('a resume, a reload or a cd of a session she does not show leaves her tag alone, and comes back with that session', () => {
+    let { state } = run(office(), [
+      { type: 'session_started', ...OTHER },
+      { type: 'session_started', ...WS },
+      { type: 'agent_working', ...OTHER, status: 'Bash' },
+    ])
+    expect(elaine(state)).toMatchObject({ sessionId: 'ain-1', project: 'ain-management' })
+    state = run(state, [
+      { type: 'session_started', ...WS },
+      { type: 'snapshot', activeAgents: [], sessions: [{ id: 'ain-1', project: 'ain-management', state: 'active' }, { id: 'ws-1', project: 'claude-workspace', state: 'active' }] } as never,
+      { type: 'session_cwd', sessionId: 'ws-1', cwd: '/tmp/claude-0/x/scratchpad' },
+    ]).state
+    expect(elaine(state)).toMatchObject({ sessionId: 'ain-1', project: 'ain-management' })
+    state = run(state, [
+      { type: 'session_turn_end', ...OTHER, text: '', backgroundTasks: [] },
+      { type: 'agent_working', sessionId: 'ws-1', status: 'Read x' },
+    ], T0 + 2000).state
+    expect(elaine(state)).toMatchObject({ sessionId: 'ws-1', project: 'scratchpad' })
+  })
+
+  it('the pill tooltip lists each session with its own state in the office', () => {
+    const { state } = run(office(), [
+      { type: 'session_started', ...OTHER },
+      { type: 'session_started', ...WS },
+      { type: 'session_needs_you', ...OTHER, kind: 'permission', toolName: 'Bash', summary: 'ls' },
+    ])
+    const html = strip([{ id: 'ain-1', project: 'ain-management', state: 'active' }, { id: 'ws-1', project: 'claude-workspace', state: 'active' }], state.agents)
+    expect(html).toContain('ain-management — needs-you')
+  })
+})
+
+describe('sessions the office first hears of mid-flight', () => {
+  it('a reload (snapshot) with live sessions in several folders seats one Elaine for all of them', () => {
+    const { state } = run(office(), [{
+      type: 'snapshot', activeAgents: [],
+      sessions: [
+        { id: 'ain-1', project: 'ain-management', state: 'active', main: { state: 'idle', since: T0 } },
+        { id: 'tmp-1', cwd: '/tmp/claude-0/x/scratchpad', state: 'active', main: { state: 'working', since: T0 } },
+        { id: 'home-1', cwd: '/home/user', state: 'active' },
+      ],
+    } as never])
+    expect(claudeSprites(state)).toHaveLength(0)
+    expect(state.agents.filter(a => a.staffType === 'elaine')).toHaveLength(1)
+    expect(claudeSessions(elaine(state)).sort()).toEqual(['ain-1', 'home-1', 'tmp-1'])
+    expect(elaine(state).mainState).toBe('working')
+  })
+
+  it('an implicit session (a main-thread tool call, no session_started, no cwd) is Elaine too', () => {
+    const { state } = run(office(), [{ type: 'agent_working', sessionId: 'impl-1', status: 'Read x' }])
+    expect(claudeSprites(state)).toHaveLength(0)
+    expect(claudeSessions(elaine(state))).toEqual(['impl-1'])
+  })
+})
+
+describe('permission cards and needs-you lines name the session behind Elaine', () => {
+  it('a card says "Elaine · <project>" (it is still answered for its own session)', () => {
+    expect(permissionWhere({ sessionId: 'ain-1', project: 'ain-management' })).toBe('Elaine · ain-management')
+    expect(permissionWhere({ sessionId: 'tmp-1', cwd: '/tmp/claude-0/x/scratchpad', sessionTitle: 'fix' })).toBe('Elaine · scratchpad · fix')
+  })
+
+  it('with the staff switched off a card keeps the plain project, or the short session id', () => {
+    setStaffRoster([])
+    expect(permissionWhere({ sessionId: 'ain-1', project: 'ain-management' })).toBe('ain-management')
+    expect(permissionWhere({ sessionId: 'abcdef123456' })).toBe('abcdef12')
+  })
+
+  it('a /rename\'d session Elaine plays is folded into her one pill; its title shows in the tooltip', () => {
+    const sessions = [
+      { id: 'ain-1', project: 'ain-management', state: 'active' },
+      { id: 'tmp-1', project: 'scratchpad', title: 'audit kode', state: 'active' },
+    ]
+    const html = strip(sessions, [])
+    expect(html.match(/class="session-pill /g)).toHaveLength(1)
+    expect(html).toMatch(/class="session-pill-project">Elaine</)
+    expect(html).toContain('audit kode — scratchpad')
+    expect(pillLabel(sessions[1] as never)).toBe('Elaine')
+    expect(sessionLabel(sessions[1] as never)).toBe('Elaine · scratchpad · audit kode')
+  })
+
+  it('with the staff switched off a /rename\'d session keeps its title as its pill', () => {
+    setStaffRoster([])
+    const html = strip([{ id: 'ain-1', project: 'ain-management', state: 'active' }, { id: 'tmp-1', project: 'scratchpad', title: 'audit kode', state: 'active' }], [])
+    expect(html.match(/class="session-pill /g)).toHaveLength(2)
+    expect(html).toMatch(/class="session-pill-project">audit kode</)
+    expect(sessionLabel({ id: 'tmp-1', project: 'scratchpad', title: 'audit kode', state: 'active' } as never)).toBe('audit kode')
+  })
+
+  it('the status strip\'s lists name each session as "Elaine · <project>"', () => {
+    expect(sessionLabel({ id: 'ain-1', project: 'ain-management', state: 'active' } as never)).toBe('Elaine · ain-management')
+    expect(sessionLabel({ id: 'h-1', cwd: '/home/user', hooked: false, state: 'active' } as never)).toBe('Elaine · user')
+    setStaffRoster([])
+    expect(sessionLabel({ id: 'ain-1', project: 'ain-management', state: 'active' } as never)).toBe('ain-management')
   })
 })
