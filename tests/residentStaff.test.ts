@@ -13,10 +13,11 @@ import {
   type OfficeState, type OfficeEnv,
 } from '../src/officeReducer'
 import {
-  initialStaff, isIdleStaff, staffAgentId, getStaffRoster, setStaffRoster, pickStaffActivity, staffLabel,
+  initialStaff, isIdleStaff, staffAgentId, getStaffRoster, setStaffRoster, pickStaffActivity, staffLabel, charBaseFor,
   STAFF_DESK_RESERVE, WHITEBOARD_SPOT,
 } from '../src/residentStaff'
-import { staffRoster } from '../shared/staff.js'
+import { staffRoster, STAFF_SPRITES } from '../shared/staff.js'
+import { ROLE_TO_CHAR } from '../src/config'
 import { staffFromConfig, defaultStaff } from '../server/config.js'
 import { createAgent } from '../src/agentManager'
 import { ROOMS, type RoomId } from '../src/rooms'
@@ -93,6 +94,40 @@ describe('roster (shared/staff.js)', () => {
     const json = JSON.parse(readFileSync(join(ROOT, 'shared', 'resident-staff.json'), 'utf8')) as { agentType: string; role: string; name: string }[]
     const key = (l: { agentType: string; role: string; name: string }[]) => l.map(m => `${m.agentType}|${m.role}|${m.name}`).sort()
     expect(key(hook)).toEqual(key(json))
+  })
+
+  it('a member may wear its own sprite: only a base the office draws, anything else is ignored', () => {
+    expect(staffRoster([{ agentType: 'a', name: 'A', role: 'debugger', sprite: 'employee-2' }])[0].sprite).toBe('employee-2')
+    expect(staffRoster([{ agentType: 'a', name: 'A', sprite: '../../etc/passwd' }])[0].sprite).toBeUndefined()
+    expect(staffRoster([{ agentType: 'a', name: 'A', sprite: 7 }])[0].sprite).toBeUndefined()
+    // Every base a role maps to is one the roster accepts (the list cannot drift)
+    for (const base of Object.values(ROLE_TO_CHAR).filter(b => b !== ROLE_TO_CHAR.boss)) expect(STAFF_SPRITES).toContain(base)
+    expect(charBaseFor({ role: 'debugger', staffType: 'elaine' })).toBe('employee-2')
+    expect(charBaseFor({ role: 'debugger' })).toBe('dev-1')
+    expect(charBaseFor({ role: 'nope' })).toBe('employee-3')
+  })
+
+  it('Elaine alone is pink, and no face is worn by more than three', () => {
+    const faces = getStaffRoster().map(m => ({ who: m.agentType, base: charBaseFor({ role: m.role, staffType: m.agentType }) }))
+    expect(faces.filter(f => f.base === 'employee-2').map(f => f.who)).toEqual(['elaine'])
+    const count = new Map<string, number>()
+    for (const f of faces) count.set(f.base, (count.get(f.base) ?? 0) + 1)
+    expect(Math.max(...count.values())).toBeLessThanOrEqual(3)
+    const face = (t: string) => faces.find(f => f.who === t)!.base
+    expect(face('properti-engineer')).not.toBe(face('pajak-sp2dk-pemeriksaan')) // Kevin vs Robin
+    expect(face('properti-designer')).not.toBe(face('airbnb-analis'))           // Nadia vs Valen
+  })
+
+  it('members sharing a role are all in the office and all work (Robin and Kevin, Valen and Nadia)', () => {
+    let s = office()
+    for (const t of ['pajak-sp2dk-pemeriksaan', 'properti-engineer', 'airbnb-analis', 'properti-designer']) {
+      expect(s.agents.filter(a => a.staffType === t)).toHaveLength(1)
+      s = reduceOffice(s, spawn(t), env()).state
+    }
+    s = run(s, 5, now => env({ now }), 1000, 1000)
+    const workers = ['pajak-sp2dk-pemeriksaan', 'properti-engineer', 'airbnb-analis', 'properti-designer'].map(t => s.agents.find(a => a.id === `agent-${t}`)!)
+    expect(workers.map(w => w.state)).toEqual(['working', 'working', 'working', 'working'])
+    expect(new Set(workers.map(w => w.assignedSpotId)).size).toBe(4)
   })
 
   it('labels a member with its title', () => {

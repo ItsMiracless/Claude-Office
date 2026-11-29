@@ -16,12 +16,16 @@
  * `role` the desk / sprite it borrows (default general-purpose), `title` a
  * short job title for its tooltip, `manager` a team lead who does rounds,
  * `mainSessionProjects` the projects whose main Claude Code session this member
- * plays instead of a Claude of its own (["claude-workspace"]: Elaine).
+ * plays instead of a Claude of its own (["claude-workspace"]: Elaine), `sprite`
+ * a character base it wears instead of its role's (one of STAFF_SPRITES).
  *
  * Pure: the page (bundled) and the server (GET /config) share it.
  */
 
 const TEXT_MAX = 60
+
+/** The character bases a member may wear (public/sprites/characters; src/config.ts ROLE_TO_CHAR) */
+export const STAFF_SPRITES = ['Claude-1', 'Me-1', 'dev-1', 'dev-2', 'employee-1', 'employee-2', 'employee-3', 'explore-1', 'security-audit-1', 'Frontend-dev-1']
 
 function text(value, max = TEXT_MAX) {
   if (typeof value !== 'string') return undefined
@@ -47,6 +51,7 @@ export function normalizeStaffMember(raw) {
     ? raw.mainSessionProjects.map(p => text(p, 80)).filter(Boolean).slice(0, 20)
     : []
   if (projects.length) member.mainSessionProjects = projects
+  if (STAFF_SPRITES.includes(raw.sprite)) member.sprite = raw.sprite
   return member
 }
 

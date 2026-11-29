@@ -27,7 +27,7 @@ import { LUNCH_ROOM, MEETING_ROOM } from './roomRules'
 import { staffRoster, type StaffMember } from '../shared/staff.js'
 import DEFAULT_ROSTER from '../shared/resident-staff.json'
 import { t } from './i18n'
-import { BUILD_TIME_STAFF_SETTING } from './config'
+import { BUILD_TIME_STAFF_SETTING, ROLE_TO_CHAR } from './config'
 
 export type { StaffMember }
 
@@ -62,6 +62,11 @@ export function staffMember(agentType: string | undefined): StaffMember | undefi
 /** The roster member who plays a project's main session (`mainSessionProjects`), if any */
 export function staffForProject(project: string | undefined): StaffMember | undefined {
   return project ? roster.find(m => m.mainSessionProjects?.includes(project)) : undefined
+}
+
+/** The character base an agent is drawn with: its staff member's own sprite, else its role's */
+export function charBaseFor(agent: Pick<Agent, 'role' | 'staffType'>): string {
+  return staffMember(agent.staffType)?.sprite ?? ROLE_TO_CHAR[agent.role] ?? 'employee-3'
 }
 
 export function staffAgentId(agentType: string): string {
