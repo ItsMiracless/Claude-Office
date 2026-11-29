@@ -318,18 +318,19 @@ describe('office: what a signal shows', () => {
   it('a failed test run flashes red with its count; the next green run says so once', () => {
     const red = apply(office(), [sig('test_start'), sig('test_failed', { detail: '3 failing', error: 'FAIL tests/a.test.ts' })])
     expect(claude(red.state).scene?.kind).toBe('red')
-    expect(lines(red.effects)).toEqual([{ text: '❌ tests failed in api — 3 failing', isSystem: true }])
-    expect(sounds(red.effects)).toEqual([])  // a red run is routine; repeated ones open an incident, which has the cue
+    // Whose work it was, never the folder it ran in or the runner's output
+    expect(lines(red.effects)).toEqual([{ text: "❌ Tests failed in Claude's work — being fixed", isSystem: true }])
+    expect(sounds(red.effects)).toEqual([])  // a red run is routine, never an incident
     const green = apply(red.state, [sig('test_ok')])
-    expect(lines(green.effects)).toEqual([{ text: '✅ tests green again in api', isSystem: true }])
+    expect(lines(green.effects)).toEqual([{ text: "✅ Tests pass again in Claude's work", isSystem: true }])
     expect(lines(apply(green.state, [sig('test_ok')]).effects)).toEqual([])
     // Green with nothing red before it: quiet
     expect(apply(office(), [sig('build_ok')]).effects).toEqual([])
     // A build failure is its own red run
     const build = apply(office(), [sig('build_failed', { detail: '2 errors' }), sig('build_ok')])
     expect(lines(build.effects)).toEqual([
-      { text: '❌ build failed in api — 2 errors', isSystem: true },
-      { text: '✅ build green again in api', isSystem: true },
+      { text: "❌ Build failed in Claude's work — being fixed", isSystem: true },
+      { text: "✅ Build works again in Claude's work", isSystem: true },
     ])
   })
 

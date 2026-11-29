@@ -72,9 +72,11 @@ import { getTheme } from './theme'
 import { getVariant, pickIncidentLine } from './incident'
 import { isSignalKind, signalFamily, signalOutcome, signalWhere, SCENE_MS } from './signals'
 import { clientLabel } from './tools'
+import { workLine, taskLine, handbackLine, reportNote, failedRunLine, greenRunLine } from './humanize'
+import { isMachinePrompt, topicOf } from '../shared/activity.js'
 import { t, list } from './i18n'
 import {
-  isIdleStaff, staffMember, staffAgentId, staffForProject, staffWorkSpot, pickStaffActivity, staffDwellMs, staffSettledState,
+  isIdleStaff, staffMember, staffAgentId, getStaffRoster, staffForProject, staffWorkSpot, pickStaffActivity, staffDwellMs, staffSettledState,
   type StaffKind, type StaffMember,
   teamOnly,
 } from './residentStaff'
@@ -571,7 +573,7 @@ function spawnAgent(state: OfficeState, raw: SpawnFields, env: OfficeEnv, announ
     agent = { ...base, ...common, pathQueue: env.computePath(base.position, base.targetPosition) }
     if (raw.statusText) agent = { ...agent, statusText: raw.statusText }
     if (announce) {
-      effects.push({ kind: 'msg', sender: name, role, color: cfg.color, text: task ? (env.live ? `📋 ${task}` : `starting: ${task}`) : spawnMessage() })
+      effects.push({ kind: 'msg', sender: name, role, color: cfg.color, text: taskAnnouncement(task, name) })
     }
   } else {
     const slot = freeLobbySlot(state)
@@ -594,8 +596,9 @@ function spawnAgent(state: OfficeState, raw: SpawnFields, env: OfficeEnv, announ
   // newcomer starts there and walks to the office (src/roomTransfer.ts)
   if (hasCorridor(env)) ({ agent, meta } = throughFrontDoor(agent, meta, env))
 
+  // The server's last status line is the hook's raw one ("using SubagentHandback"): in words
   const pendingStatus = raw.status
-    ? { ...state.pendingStatus, [id]: { status: raw.status, failed: false } }
+    ? { ...state.pendingStatus, [id]: { status: workLine({ status: raw.status }, raw.task, raw.name), failed: false } }
     : state.pendingStatus
 
   return {
@@ -616,8 +619,11 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
   const effects: OfficeEffect[] = []
   const task = raw.task
   if (announce) {
-    effects.push({ kind: 'msg', sender: staff.name, role: staff.role, color: cfgFor(staff.role).color, text: task ? (env.live ? `📋 ${task}` : `starting: ${task}`) : spawnMessage() })
+    effects.push({ kind: 'msg', sender: staff.name, role: staff.role, color: cfgFor(staff.role).color, text: taskAnnouncement(task, staff.name) })
   }
+  // "Elaine memanggil Linglong untuk perbaikan kode": the task in words, never its raw text
+  const topic = topicOf(task, staff.name, member.work)
+  const lead = getStaffRoster().find(m => m.manager)?.name ?? cfgFor(CLAUDE_ROLE).title
   let agent: Agent = {
     ...staff,
     id,
@@ -629,7 +635,7 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
     visitSpotId: undefined,
     effectKind: undefined,
     lastFailed: undefined,
-    statusText: raw.statusText ?? (task ? t('ui.staff.calledIn', { task: summarise(task) ?? task }) : spawnMessage()),
+    statusText: raw.statusText ?? (topic ? t('ui.staff.calledIn', { boss: lead, name: staff.name, task: topic }) : spawnMessage()),
   }
   let meta: AgentMeta = newMeta(env.now)
   let lobby = state.lobby
@@ -649,8 +655,9 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
     meta = { ...meta, lobbySlot: slot, transfer: moving.transfer }
     lobby = [...lobby, id]
   }
+  // The server's last status line is the hook's raw one ("using SubagentHandback"): in words
   const pendingStatus = raw.status
-    ? { ...state.pendingStatus, [id]: { status: raw.status, failed: false } }
+    ? { ...state.pendingStatus, [id]: { status: workLine({ status: raw.status }, raw.task, raw.name), failed: false } }
     : state.pendingStatus
   return {
     state: {
@@ -738,6 +745,19 @@ function releaseStaff(state: OfficeState, agent: Agent, member: StaffMember, eff
  * `stats` are what the Agent tool reported (tokens, duration): they make the
  * completion line "✅ done · 42k tok · 3m12s".
  */
+/** "📋 mereview PR #9 milik Adel": a new task in words, or a themed line when it says nothing */
+function taskAnnouncement(task: string | undefined, name: string): string {
+  const line = taskLine(task, name)
+  return line ? `📋 ${line}` : spawnMessage()
+}
+
+/** Under ?sim: the line the live server writes when a worker hands its work back (server/index.js handbackText) */
+function simHandback(agent: Agent, result: string): string {
+  const roster = getStaffRoster()
+  const to = roster.find(m => m.manager)?.name ?? cfgFor(CLAUDE_ROLE).title
+  return handbackLine({ task: agent.task, result, self: agent.name, to, roster: roster.map(m => m.name) })
+}
+
 function completeAgent(
   state: OfficeState, id: string, result: string | undefined, env: OfficeEnv, quiet: boolean,
   stats: { tokens?: number; durationMs?: number } = {},
@@ -753,10 +773,9 @@ function completeAgent(
   if (!quiet) {
     const parts = completionStats(stats.tokens, stats.durationMs)
     const color = cfgFor(agent.role).color
-    // The live server posts "done: <result>" itself; under ?sim nobody else will.
+    // The live server posts the hand-back line itself; under ?sim nobody else will.
     // The numbers are ours either way: the server's row does not carry them.
-    // Why the ?sim line stays English: sim / demo content is not translated (spec).
-    if (!env.live) effects.push({ kind: 'msg', sender: agent.name, role: agent.role, color, text: `done: ${resultMsg}${parts.length ? ` · ${parts.join(' · ')}` : ''}` })
+    if (!env.live) effects.push({ kind: 'msg', sender: agent.name, role: agent.role, color, text: `${simHandback(agent, resultMsg)}${parts.length ? ` · ${parts.join(' · ')}` : ''}` })
     else if (parts.length) effects.push({ kind: 'msg', sender: agent.name, role: agent.role, color, text: t('ui.office.doneStats', { stats: parts.join(' · ') }) })
     effects.push({ kind: 'sfx', sfx: 'celebration' })
     // Why not in a live staffed office: the boss is Irvin, and nobody writes in his name but him
@@ -951,11 +970,12 @@ function applySession(state: OfficeState, sessionId: string, patch: MainPatch, e
   const prev = agent.mains[sessionId] ?? { at: env.now }
   const mainState = patch.mainState === undefined ? prev.mainState : (patch.mainState ?? undefined)
   const keep = mainState === 'compacting'
+  const needsYou = mainState === 'needs-you' || keep ? (patch.needsYou ?? prev.needsYou) : undefined
   const view: MainView = {
     mainState,
-    needsYou: mainState === 'needs-you' || keep ? (patch.needsYou ?? prev.needsYou) : undefined,
+    needsYou,
     waitingOn: mainState === 'waiting' || keep ? (patch.waitingOn ?? prev.waitingOn) : undefined,
-    statusText: patch.statusText ?? prev.statusText,
+    statusText: askingText(agent, mainState, needsYou) ?? patch.statusText ?? prev.statusText,
     lastFailed: patch.lastFailed ?? prev.lastFailed,
     project: prev.project,
     at: env.now,
@@ -990,12 +1010,21 @@ function mainCount(state: OfficeState): number {
 }
 
 /** A chat line from a session's Claude; "Claude · <project>" once several terminals are open */
+/** A needs-you bubble says who asks, however it was raised: "✋ Elaine minta izin menjalankan perintah: ..." */
+function askingText(agent: Agent, mainState: MainState | undefined, needsYou: NeedsYou | undefined): string | undefined {
+  return mainState === 'needs-you' && needsYou ? needsYouLabel(needsYou, mainName(agent)) : undefined
+}
+
+/** A session's own character by name: its staff member, another AI tool's (codex:…), else Claude */
+function mainName(claude: Agent): string {
+  return claude.staffType ? claude.name : clientLabel(claude.sessionId) ?? cfgFor(CLAUDE_ROLE).title
+}
+
 function claudeMsg(state: OfficeState, claude: Agent, text: string, tag?: 'prompt' | 'reply'): OfficeEffect {
   // A staff member playing the session (ensureClaude) speaks as itself
   const role = claude.staffType ? claude.role : CLAUDE_ROLE
   const cfg = cfgFor(role)
-  // Why the session's own name: another AI tool's character (codex:…) speaks as that tool
-  const name = claude.staffType ? claude.name : clientLabel(claude.sessionId) ?? cfg.title
+  const name = mainName(claude)
   const sender = mainCount(state) > 1 && claude.project ? `${name} · ${claude.project}` : name
   return { kind: 'msg', sender, role, color: cfg.color, text, agentId: claude.id, ...(tag ? { tag } : {}) }
 }
@@ -1024,12 +1053,13 @@ function applyMain(state: OfficeState, id: string, patch: MainPatch, env: Office
   const seated = agent.state === 'working' || agent.state === 'idle'
   // A memory wipe keeps the wait it interrupted, so PostCompact can restore it
   const keep = mainState === 'compacting'
+  const needsYou = mainState === 'needs-you' || keep ? (patch.needsYou ?? agent.needsYou) : undefined
   const next: Agent = {
     ...agent,
     mainState,
-    needsYou: mainState === 'needs-you' || keep ? (patch.needsYou ?? agent.needsYou) : undefined,
+    needsYou,
     waitingOn: mainState === 'waiting' || keep ? (patch.waitingOn ?? agent.waitingOn) : undefined,
-    statusText: patch.statusText ?? agent.statusText,
+    statusText: askingText(agent, mainState, needsYou) ?? patch.statusText ?? agent.statusText,
     lastFailed: patch.lastFailed ?? agent.lastFailed,
     state: seated ? agentStateFor(mainState) : agent.state,
   }
@@ -1045,7 +1075,7 @@ function applyMain(state: OfficeState, id: string, patch: MainPatch, env: Office
 /** Claude's status line for a server-side main record (snapshot / reconnect) */
 function mainStatusText(main: SessionMain): string | undefined {
   switch (main.state) {
-    case 'working':    return main.lastPrompt ? `✍ ${summarise(main.lastPrompt)}` : t('ui.office.working')
+    case 'working':    return main.lastPrompt && !isMachinePrompt(main.lastPrompt) ? `✍ ${summarise(main.lastPrompt)}` : t('ui.office.working')
     case 'waiting':    return waitingText(main.waitingOn ?? 0)
     case 'idle':       return t('ui.office.turnOver')
     case 'needs-you':  return main.needsYou ? needsYouLabel(main.needsYou) : t('ui.pill.needsYou')
@@ -1230,7 +1260,9 @@ function reduceSignal(state: OfficeState, action: SignalEvent, env: OfficeEnv): 
   const outcome = signalOutcome(action.kind)
   const effects: OfficeEffect[] = []
   let cur = state
-  let actor = action.agentId ? cur.agents.find(a => a.id === action.agentId && a.state !== 'completed') : undefined
+  // A staff member stands for the run that sent it (its `runs`), not its own id
+  const actorId = characterFor(cur, action.agentId)
+  let actor = actorId ? cur.agents.find(a => a.id === actorId && a.state !== 'completed') : undefined
   if (!actor && action.sessionId) {
     const ensured = ensureClaude(cur, action.sessionId, { project: action.project }, env)
     cur = ensured.state
@@ -1278,21 +1310,15 @@ function reduceSignal(state: OfficeState, action: SignalEvent, env: OfficeEnv): 
     scene('red', SCENE_MS.red)
     const redRuns = Object.fromEntries(Object.entries({ ...cur.redRuns, [key]: env.now }).slice(-MAX_RED_RUNS))
     cur = { ...cur, redRuns }
-    // Why no sound: a red run is routine mid-task; three in five minutes open
-    // an incident, and that has its cue (src/sounds.ts)
-    // Why two keys per family: "tests" is plural and "build" is not, which other languages agree with
-    const failed = family === 'test'
-      ? (where ? t('ui.office.testsFailedIn', { where }) : t('ui.office.testsFailed'))
-      : (where ? t('ui.office.buildFailedIn', { where }) : t('ui.office.buildFailed'))
-    effects.push(systemMsg(failed + detail))
+    // Why no sound: a red run is routine mid-task, never an incident (src/incident.ts)
+    // Why the worker's name, not the target or the output: the target is often
+    // a worktree folder ("agent-a2e4…") and the output is the test runner's
+    effects.push(systemMsg(failedRunLine(family, action.agentName ?? actor?.name)))
     return { state: cur, effects }
   }
   if (!(key in cur.redRuns)) return { state: cur, effects }
   cur = { ...cur, redRuns: without(cur.redRuns, key) }
-  const green = family === 'test'
-    ? (where ? t('ui.office.testsGreenIn', { where }) : t('ui.office.testsGreen'))
-    : (where ? t('ui.office.buildGreenIn', { where }) : t('ui.office.buildGreen'))
-  effects.push(systemMsg(green))
+  effects.push(systemMsg(greenRunLine(family, action.agentName ?? actor?.name)))
   return { state: cur, effects }
 }
 
@@ -1351,7 +1377,9 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
       : applySession(ensured.state, sessionId, { mainState: 'working', statusText: statusMsg, lastFailed: failed }, env)
     const claude = findMain(cur, sessionId)
     if (!claude) return none
-    return { state: cur, effects: [...ensured.effects, claudeMsg(cur, claude, `${icon} ${statusMsg}`)] }
+    // The same words twice in a row are one line (as for a worker)
+    const repeat = before?.statusText === statusMsg && before.mainState === 'working'
+    return { state: cur, effects: repeat ? ensured.effects : [...ensured.effects, claudeMsg(cur, claude, `${icon}${statusMsg}`)] }
   }
 
   switch (action.type) {
@@ -1364,10 +1392,13 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
     // ── Agent started working / status update ──────────────────────────────
     case 'agent_working': {
       const id = characterFor(state, action.agentId ?? action.agent?.id)
-      const statusMsg = action.status ?? workMessage()
-      // 🚫 auto mode refused the call (PermissionDenied), ❌ it errored, ⚡ it runs
-      const icon = action.denied ? '🚫' : action.failed ? '❌' : '⚡'
       const failed = !!action.failed || !!action.denied
+      // What Irvin reads is the call in words (src/humanize.ts), never the
+      // hook's raw line: no command, path or tool name. ?sim sends neither.
+      const call = { tool: action.tool, status: action.status, failed }
+      const said = (task?: string, name?: string) => (action.status || action.tool ? workLine(call, task, name) : workMessage())
+      // 🚫 auto mode refused the call (PermissionDenied), ❌ it errored
+      const icon = action.denied ? '🚫 ' : action.failed ? '❌ ' : ''
 
       if (id) {
         const agent = state.agents.find(a => a.id === id)
@@ -1375,8 +1406,10 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
         // A late status for an agent already walking out (hook curls are
         // backgrounded, ordering is not guaranteed): it stays on its way out.
         if (agent.state === 'completed') return none
-        const effects: OfficeEffect[] = [
-          { kind: 'msg', sender: agent.name, role: agent.role, color: cfgFor(agent.role).color, text: `${icon} ${statusMsg}` },
+        const statusMsg = said(agent.task, agent.name)
+        // The same words twice in a row are one line: twenty file reads are not twenty messages
+        const effects: OfficeEffect[] = statusMsg === agent.statusText ? [] : [
+          { kind: 'msg', sender: agent.name, role: agent.role, color: cfgFor(agent.role).color, text: `${icon}${statusMsg}` },
         ]
         if (agent.state === 'working' || agent.state === 'idle') {
           return {
@@ -1393,6 +1426,7 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
       // session's own Claude at work. Without one (old hook, sim mode) any
       // worker will do; failing that, the only Claude in the office.
       const origin = { project: action.project, cwd: action.cwd }
+      const statusMsg = said()
       if (action.sessionId) return mainThreadWorking(action.sessionId, statusMsg, failed, origin, icon)
       const workers = state.agents.filter(a => a.state === 'working' && a.id !== BOSS_ID && !isMainAgent(a) && a.type !== 'mcp')
       if (workers.length === 0) {
@@ -1403,7 +1437,7 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
       const target = pickOne(workers, env.random)
       return {
         state: { ...state, agents: state.agents.map(a => (a.id === target.id ? { ...a, statusText: statusMsg, lastFailed: failed } : a)) },
-        effects: [{ kind: 'msg', sender: target.name, role: target.role, color: cfgFor(target.role).color, text: `${icon} ${statusMsg}` }],
+        effects: [{ kind: 'msg', sender: target.name, role: target.role, color: cfgFor(target.role).color, text: `${icon}${statusMsg}` }],
       }
     }
 
@@ -1470,8 +1504,9 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
           unread: e.unread ?? a.unread,
         }
         if (e.status && e.state === 'working') {
-          if (a.state === 'working') next = { ...next, statusText: e.status }
-          else if (a.state !== 'completed') pendingStatus = { ...pendingStatus, [a.id]: { status: e.status, failed: false } }
+          const status = workLine({ status: e.status }, next.task, a.name)
+          if (a.state === 'working') next = { ...next, statusText: status }
+          else if (a.state !== 'completed') pendingStatus = { ...pendingStatus, [a.id]: { status, failed: false } }
         }
         return next
       })
@@ -1723,12 +1758,15 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
       if (!claude) return none
       const serverState = action.main?.state
 
-      if (action.isWakeup) {
+      // A worker's report or a reminder Claude Code put in the prompt (an older
+      // server sends it as a prompt) is not the boss: a note, never its raw text
+      if (action.isWakeup || isMachinePrompt(action.text)) {
         // A background worker's report woke Claude up: no walk, a small note
         // (the server resolves the subagent id to the office worker when it can)
         const workerId = action.wakeupOfficeId ?? action.wakeupAgentId
         const worker = workerId ? cur.agents.find(a => a.id === workerId) : undefined
-        const label = worker ? t('ui.office.reportedBack', { name: worker.name }) : t('ui.office.reportedBackBare')
+        const team = getStaffRoster().filter(m => !m.manager).map(m => m.name)
+        const label = reportNote(action.text ?? '', team, worker?.name ?? action.wakeupName)
         cur = applySession(cur, sid, { mainState: serverState ?? 'working', statusText: label }, env)
         effects.push(claudeMsg(cur, claude, label))
         return { state: cur, effects }
@@ -1816,7 +1854,7 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
         && mine.needsYou.toolName === fresh.toolName && mine.needsYou.summary === fresh.summary
         && (fromServer?.since === undefined || fromServer.since === mine.needsYou.since)
       const needsYou = same ? mine.needsYou! : fresh
-      const label = needsYouLabel(needsYou)
+      const label = needsYouLabel(needsYou, mainName(claude))
       cur = applySession(cur, sid, { mainState: 'needs-you', needsYou, statusText: label }, env)
       if (!same) {
         effects.push(claudeMsg(cur, claude, label))

@@ -188,8 +188,6 @@
       }
     },
     "needsYou": {
-      "permission": "✋ 対応待ち：{what}",
-      "permissionBare": "✋ 対応待ち — 許可",
       "input": "✋ 入力待ち：{what}",
       "inputBare": "✋ 入力待ち",
       "idle": "💤 アイドル中",
@@ -270,16 +268,9 @@
       "tip": {
         "tool": "ツール：{tool}",
         "project": "プロジェクト：{project}",
-        "cwd": "cwd：{cwd}",
         "model": "モデル：{model}",
-        "started": "開始：{source}",
-        "registry": "claude：{status}（レジストリ）",
-        "claude": "claude：{state}",
-        "pid": "pid {pid}",
         "workers": "ワーカー：{count}（作業中 {working}）",
-        "ended": "終了",
-        "endedReason": "終了（{reason}）",
-        "session": "セッション {id}"
+        "ended": "終了"
       }
     },
     "today": {
@@ -1202,8 +1193,7 @@
       "needsToken": "🔒 {command} にはオフィスの認証トークンが必要です — オフィスのチェックアウトから {script} を実行すると送信されます（README › Chat を参照）"
     },
     "agents": {
-      "starting": "開始：{task}",
-      "done": "完了：{result}"
+      "starting": "開始：{task}"
     },
     "recap": {
       "quiet": "📋 まとめ：今日はここまで静か — まだ記録なし。今のうちに満喫して。",

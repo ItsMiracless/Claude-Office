@@ -9,6 +9,8 @@ export interface StaffMember {
   role: string
   /** A short job title for its tooltip ("AirBNB") */
   title?: string
+  /** Its usual work in a few words ("perbaikan kode"): what its line says when a task has nothing left in words */
+  work?: string
   /** A team lead: does rounds of the desks and works by the meeting-room whiteboard */
   manager?: boolean
   /** Projects whose main session this member plays instead of a Claude sprite ("claude-workspace") */

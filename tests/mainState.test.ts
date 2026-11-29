@@ -48,9 +48,9 @@ describe('mainState helpers', () => {
   })
 
   it('labels say only what the event said', () => {
-    expect(needsYouLabel({ kind: 'permission', toolName: 'Bash', summary: 'npm test' })).toBe('✋ needs you: Bash · npm test')
-    expect(needsYouLabel({ kind: 'permission', toolName: 'Write' })).toBe('✋ needs you: Write')
-    expect(needsYouLabel({ kind: 'permission' })).toBe('✋ needs you — permission')
+    expect(needsYouLabel({ kind: 'permission', toolName: 'Bash', summary: 'npm test' })).toBe('✋ asks to run a command: npm test')
+    expect(needsYouLabel({ kind: 'permission', toolName: 'Write' })).toBe('✋ asks to write a file')
+    expect(needsYouLabel({ kind: 'permission' })).toBe('✋ asks to use a tool')
     expect(needsYouLabel({ kind: 'agent-input', summary: 'which env?' })).toBe('✋ needs input: which env?')
     expect(needsYouLabel({ kind: 'agent-input', message: 'input wanted' })).toBe('✋ needs input: input wanted')
     expect(needsYouLabel({ kind: 'idle' })).toBe('💤 idle prompt')

@@ -33,6 +33,19 @@ export interface ChatMessage {
   avatarSrc?: string
   /** A prompt the boss typed in a terminal, or the session's Claude's reply (session_prompt / session_turn_end) */
   tag?: 'prompt' | 'reply'
+  /** A line the page itself posts (the boss's clock-in): said in the language shown, not the one it was posted in */
+  textKey?: PageLine
+}
+
+/** The lines the page posts before the server has said its language (literal keys: tests/locales.test.ts) */
+const PAGE_LINES = {
+  bossClockedIn: () => t('ui.office.bossClockedIn'),
+}
+export type PageLine = keyof typeof PAGE_LINES
+
+/** What a chat line says now: a page line follows a language the server applies after it was posted */
+export function chatText(msg: Pick<ChatMessage, 'text' | 'textKey'>): string {
+  return msg.textKey ? PAGE_LINES[msg.textKey]() : msg.text
 }
 
 const EMOJI_PICKER = ['👍', '👎', '😊', '🎉', '😡', '🔥', '💯']
@@ -300,7 +313,7 @@ const SlackChat: React.FC<SlackChatProps> = ({ messages, muted, volume, onToggle
                     </div>
                   )}
                   <div className={`slack-msg-text${msg.isSystem ? ' slack-system-text' : ''}`}>
-                    {msg.text}
+                    {chatText(msg)}
                   </div>
                   {msg.reactions && msg.reactions.length > 0 && (
                     <div className="slack-reactions">

@@ -193,8 +193,6 @@
       }
     },
     "needsYou": {
-      "permission": "✋ 需要你：{what}",
-      "permissionBare": "✋ 需要你 — 权限",
       "input": "✋ 需要输入：{what}",
       "inputBare": "✋ 需要输入",
       "idle": "💤 空闲等待",
@@ -280,16 +278,9 @@
       "tip": {
         "tool": "工具：{tool}",
         "project": "项目：{project}",
-        "cwd": "cwd：{cwd}",
         "model": "模型：{model}",
-        "started": "启动方式：{source}",
-        "registry": "claude：{status}（注册表）",
-        "claude": "claude：{state}",
-        "pid": "pid {pid}",
         "workers": "员工：{count}（{working} 个在工作）",
-        "ended": "已结束",
-        "endedReason": "已结束（{reason}）",
-        "session": "会话 {id}"
+        "ended": "已结束"
       }
     },
     "today": {
@@ -1223,8 +1214,7 @@
       "needsToken": "🔒 {command} 需要办公室认证令牌 — 在办公室代码目录里运行 {script}，它会带上令牌（见 README › Chat）"
     },
     "agents": {
-      "starting": "开始：{task}",
-      "done": "完成：{result}"
+      "starting": "开始：{task}"
     },
     "recap": {
       "quiet": "📋 回顾：今天到目前为止很安静 — 什么都还没发生。且行且珍惜。",

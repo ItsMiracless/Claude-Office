@@ -218,7 +218,7 @@ describe('chat-ai-watcher.sh', () => {
 
     const msgs = await chat(w)
     expect(msgs.map(m => m.text)).toEqual(expect.arrayContaining([
-      'starting: fix the login bug', 'starting: review the fix', 'is the login bug fixed?', 'done: fixed the bug in login',
+      'started on: fix the login bug', 'started on: review the fix', 'is the login bug fixed?', 'reported back to Elaine on: fix the login bug',
     ]))
 
     await sleep(1000)

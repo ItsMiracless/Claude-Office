@@ -7,6 +7,11 @@
  * the same character clicked again (App toggles the id). It floats over the
  * top-left of the room and never covers the chat; the office keeps moving
  * underneath. Labels and the response shape live in src/inspector.ts.
+ *
+ * What it shows is for people: name and job, a status, what it is working
+ * on, the project and a short history in words (src/humanize.ts). The
+ * technical record (tools, session, transcript) sits in a closed
+ * "detail teknis" section, for debugging only.
  */
 
 import React, { useEffect, useRef, useState } from 'react'
@@ -22,6 +27,9 @@ import {
 import { getUiToken } from '../permissions'
 import { officeAuthHeaders } from '../officeAuth'
 import { useT } from '../i18n'
+import { isIdleStaff, staffMember } from '../residentStaff'
+import { cardStatus, cardStatusLabel, recentLines, sinceWords, taskLine, workLine } from '../humanize'
+import { isMachinePrompt } from '../../shared/activity.js'
 import '../styles/inspector.css'
 
 interface AgentCardProps {
@@ -126,25 +134,63 @@ const AgentCard: React.FC<AgentCardProps> = ({ agentId, agent, sessions = [], on
   const emptyTranscript = transcriptEmptyText(insp)
   const isBoss = insp.role === 'boss'
 
+  // The part for people: job title, status, what it is on, project, short history
+  const job = isBoss ? tr('ui.activity.card.boss') : staffMember(agent?.staffType ?? insp.agentType)?.title ?? AGENT_CONFIGS[insp.role]?.title
+  const mainState = insp.main?.state ?? session?.main?.state
+  const status = cardStatus(isMain ? 'main' : 'worker', isMain ? mainState : insp.state, !isMain && !!insp.lastError && insp.status === insp.lastError)
+  const since = isMain ? insp.main?.since ?? insp.stats.since : insp.stats.spawnedAt
+  // A character played by a staff member (Elaine for her session) goes by its own name
+  const name = agent?.staffType ? agent.name : insp.name
+  // A prompt Claude Code wrote (a report kept from before) is not what it is on,
+  // nor is a resident's job title while it is not called in; a task with
+  // nothing left once its code is cut out says the job instead
+  const doing = isMain ? (prompt && !hidden && !isMachinePrompt(prompt) ? prompt : '')
+    : agent && isIdleStaff(agent) ? ''
+    : taskLine(insp.task, name) || (insp.task && job ? tr('ui.activity.card.jobWork', { job }) : '')
+  const current = isMain ? agent?.statusText : insp.status ? workLine({ status: insp.status }) : agent?.statusText
+  const recent = recentLines(insp.history)
+  if (!recent.length && current) recent.push(current)
+
   return (
-    <div className={`agent-card side-${side}${isMain ? ' main' : ''}${done ? ' done' : ''}`} role="dialog" aria-label={tr('ui.agentCard.ariaNamed', { name: insp.name })} data-testid="agent-card" data-agent-id={insp.id}>
+    <div className={`agent-card side-${side}${isMain ? ' main' : ''}${done ? ' done' : ''}`} role="dialog" aria-label={tr('ui.agentCard.ariaNamed', { name })} data-testid="agent-card" data-agent-id={insp.id}>
       <div className="ac-head">
         <span className="ac-dot" style={{ background: color }} aria-hidden="true" />
-        <span className="ac-name">{insp.name}</span>
-        <span className="ac-role">{isMain ? tr('ui.agentCard.roleMain') : insp.role}</span>
-        {model && <span className="ac-model" title={insp.model ?? insp.stats.model}>{model}</span>}
+        <span className="ac-name">{name}</span>
+        {job && <span className="ac-role">— {job}</span>}
         <button className="ac-close" onClick={onClose} aria-label={tr('ui.agentCard.close')} title={tr('ui.agentCard.closeTitle')}>×</button>
       </div>
 
       <div className="ac-state-row">
-        <span className={`ac-state state-${isMain ? (insp.main?.state ?? session?.main?.state ?? 'unknown') : insp.state}`}>{stateText}</span>
-        {elapsed && <span className="ac-elapsed" title={done ? tr('ui.agentCard.tookTitle') : tr('ui.agentCard.forTitle')}>{done ? tr('ui.agentCard.took', { elapsed }) : tr('ui.agentCard.for', { elapsed })}</span>}
+        <span className={`ac-state status-${status}`} data-testid="ac-status">{cardStatusLabel(status)}</span>
+        {!done && typeof since === 'number' && <span className="ac-elapsed">{sinceWords(now - since)}</span>}
       </div>
 
       {isBoss ? (
         <div className="ac-section"><div className="ac-text">{tr('ui.agentCard.isBoss')}</div></div>
       ) : (
         <>
+          <div className="ac-section" data-testid="ac-human">
+            <div className="ac-h">{tr('ui.activity.card.doing')}</div>
+            <div className="ac-text">{doing || current || <span className="ac-empty">{tr('ui.activity.card.nothing')}</span>}</div>
+            {doing && current && <div className="ac-sub">› {current}</div>}
+            {insp.project && <>
+              <div className="ac-h">{tr('ui.activity.card.project')}</div>
+              <div className="ac-text">{insp.project}</div>
+            </>}
+            {recent.length > 0 && <>
+              <div className="ac-h">{tr('ui.activity.card.recent')}</div>
+              <ul className="ac-recent">{recent.map((line, i) => <li key={i}>{line}</li>)}</ul>
+            </>}
+          </div>
+
+          <details className="ac-tech">
+          <summary>{tr('ui.activity.card.technical')}</summary>
+          <div className="ac-kv">
+            <span className="ac-kv-item">{isMain ? tr('ui.agentCard.roleMain') : insp.role}</span>
+            <span className="ac-kv-item">{stateText}</span>
+            {elapsed && <span className="ac-kv-item" title={done ? tr('ui.agentCard.tookTitle') : tr('ui.agentCard.forTitle')}>{done ? tr('ui.agentCard.took', { elapsed }) : tr('ui.agentCard.for', { elapsed })}</span>}
+            {model && <span className="ac-kv-item" title={insp.model ?? insp.stats.model}>{model}</span>}
+          </div>
           {!isMain && (
             <div className="ac-section">
               <div className="ac-h">{tr('ui.agentCard.task')}</div>
@@ -242,6 +288,7 @@ const AgentCard: React.FC<AgentCardProps> = ({ agentId, agent, sessions = [], on
               </ul>
             )}
           </div>
+          </details>
         </>
       )}
 

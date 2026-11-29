@@ -81,7 +81,7 @@ export function cueAllowed(cue: Cue, now: number, lastAt: Partial<Record<Cue, nu
  * @param reason why incident mode opened
  */
 export function incidentHasCue(reason: IncidentReason | undefined): boolean {
-  return reason === 'failures' || reason === 'deploy-fail' || reason === 'manual' || reason === 'remote'
+  return reason === 'deploy-fail' || reason === 'manual' || reason === 'remote'
 }
 
 /**

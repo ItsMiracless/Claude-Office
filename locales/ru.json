@@ -203,8 +203,6 @@
       }
     },
     "needsYou": {
-      "permission": "✋ ждёт тебя: {what}",
-      "permissionBare": "✋ ждёт тебя — разрешение",
       "input": "✋ нужен ввод: {what}",
       "inputBare": "✋ нужен ввод",
       "idle": "💤 ждёт промпта",
@@ -300,16 +298,9 @@
       "tip": {
         "tool": "инструмент: {tool}",
         "project": "проект: {project}",
-        "cwd": "cwd: {cwd}",
         "model": "модель: {model}",
-        "started": "запуск: {source}",
-        "registry": "claude: {status} (реестр)",
-        "claude": "claude: {state}",
-        "pid": "pid {pid}",
         "workers": "сотрудники: {count} (работают: {working})",
-        "ended": "завершена",
-        "endedReason": "завершена ({reason})",
-        "session": "сессия {id}"
+        "ended": "завершена"
       }
     },
     "today": {
@@ -1265,8 +1256,7 @@
       "needsToken": "🔒 Для {command} нужен токен офиса — выполни {script} из папки офиса, он его передаст (см. README › Chat)"
     },
     "agents": {
-      "starting": "начинает: {task}",
-      "done": "готово: {result}"
+      "starting": "начинает: {task}"
     },
     "recap": {
       "quiet": "📋 Итоги: пока тихий день — ничего не записано. Наслаждайся, пока можно.",

@@ -607,7 +607,7 @@ describe('completed agents stay completed (C19, C20)', () => {
     vi.useRealTimers()
 
     const chat = await request(server.app).get('/chat')
-    expect(chat.body.messages.filter((m: any) => m.text.startsWith('done:'))).toHaveLength(1)
+    expect(chat.body.messages.filter((m: any) => /^(reported back|finished and reported)/.test(m.text))).toHaveLength(1)
   })
 })
 
@@ -692,7 +692,7 @@ describe('snapshot, sweep and completion broadcasts (C20, C21, C22)', () => {
 
     const completed = client.all().filter(m => m.type === 'agent_completed' && m.agentId === 'agent-dup')
     expect(completed.map(m => m.result)).toEqual(['last assistant message'])
-    expect(client.all().filter(m => m.type === 'chat_message' && m.text?.startsWith('done:'))).toHaveLength(1)
+    expect(client.all().filter(m => m.type === 'chat_message' && /^(reported back|finished and reported)/.test(m.text ?? ''))).toHaveLength(1)
     expect(client.all().some(m => m === null)).toBe(false)
   })
 

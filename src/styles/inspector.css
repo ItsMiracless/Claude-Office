@@ -239,3 +239,34 @@
 @media (prefers-reduced-motion: reduce) {
   .agent-card { animation: none; }
 }
+
+/* The part for people, then the technical record folded away */
+.ac-recent {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+}
+.ac-recent li {
+  color: var(--ac-muted);
+  padding: 1px 0;
+}
+.ac-recent li::before {
+  content: '· ';
+  color: var(--ac-dim);
+}
+.ac-state.status-working  { color: var(--ac-ok); }
+.ac-state.status-needsYou { color: var(--ac-warn); }
+.ac-state.status-trouble  { color: var(--ac-danger); }
+.ac-state.status-waiting,
+.ac-state.status-resting,
+.ac-state.status-done     { color: var(--ac-muted); }
+.ac-tech {
+  margin-top: 6px;
+  border-top: 1px dashed var(--ac-border);
+  padding-top: 4px;
+}
+.ac-tech > summary {
+  cursor: pointer;
+  color: var(--ac-dim);
+  font-size: 10px;
+}

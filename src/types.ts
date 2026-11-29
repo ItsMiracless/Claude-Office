@@ -353,6 +353,7 @@ export interface OfficeEvent {
   isWakeup?: boolean
   wakeupAgentId?: string      // the subagent id in the wake-up prompt
   wakeupOfficeId?: string     // that worker's office id, when the server knows it
+  wakeupName?: string         // who reported: that worker, else the teammate its report names
   wakeupStatus?: string
   backgroundTasks?: BackgroundTask[]
   crons?: number | unknown[]

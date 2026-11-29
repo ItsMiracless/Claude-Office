@@ -12,12 +12,13 @@
  *      `useIncident`, `subscribeIncidentTransitions`) that mirrors the
  *      theme.ts pattern: module state + listeners + localStorage.
  *
- * Entry: 3 failed tool calls inside 5 min (a failed build or test run
- * counts, under its own name), a real deploy failing (a `deploy_fail`
- * signal: at once), a `deploy-fail` / `who-broke-build` random event (90 s
+ * Entry: a real deploy failing (a `deploy_fail` signal: at once), a
+ * `deploy-fail` / `who-broke-build` random event (90 s
  * mini-incident), `/incident` in the chat (relayed by the server as a
  * `variant_change` event), or `?variant=incident` (pins it; auto-exit off,
- * for screenshots).
+ * for screenshots). Failed tool calls and red builds or test runs never
+ * open one: they happen in a worker's own checkout, mid-task, and say
+ * nothing about production (they are logged, and named in the postmortem).
  * Exit: `/all-clear`, 10 min without a new failure, a deploy that went out
  * (`deploy_success` signal), the last red build or test run going green
  * again, or `deploy-success` during a mini-incident. Exit records
@@ -37,7 +38,6 @@ import { list } from './i18n'
 export type VariantName = 'none' | 'incident'
 
 export type IncidentReason =
-  | 'failures'   // crossed the failure threshold
   | 'deploy-fail' // a real deploy failed (deploy_fail signal)
   | 'event'      // deploy-fail / who-broke-build random event (mini-incident)
   | 'manual'     // /incident typed in this tab
@@ -129,7 +129,6 @@ export interface IncidentTransition {
 }
 
 export const INCIDENT_CONFIG = {
-  failureThreshold: 3,
   failureWindowMs: 5 * 60_000,
   autoExitMs: 10 * 60_000,
   miniIncidentMs: 90_000,
@@ -224,24 +223,14 @@ function finish(state: IncidentState, at: number, endedBy: IncidentEndedBy): Inc
 }
 
 /**
- * One more failure: idle, it may cross the threshold; during an incident it
- * joins the log and restarts the quiet-period clock (a mini-incident that
- * crosses the threshold becomes a full one).
+ * One more failed call or red run. It never opens an incident (it is a
+ * worker's checkout, not prod); during one it joins the log and a full
+ * incident's quiet-period clock restarts.
  */
 function addFailure(state: IncidentState, failures: IncidentFailure[], at: number): IncidentTransition {
-  if (state.variant === 'incident') {
-    const log = failures.slice(-INCIDENT_CONFIG.maxFailures)
-    const crossed = state.mini && recentFailures(log, at).length >= INCIDENT_CONFIG.failureThreshold
-    const mini = state.mini && !crossed
-    // Every failure in a full incident restarts the 10 min quiet-period clock
-    const expiresAt = state.pinned ? null : mini ? state.expiresAt : at + INCIDENT_CONFIG.autoExitMs
-    return { state: { ...state, failures: log, mini, expiresAt, reason: crossed ? 'failures' : state.reason } }
-  }
-  const recent = recentFailures(failures, at)
-  if (recent.length >= INCIDENT_CONFIG.failureThreshold) {
-    return begin({ ...state, failures: recent }, 'failures', at, false)
-  }
-  return { state: { ...state, failures: recent } }
+  if (state.variant !== 'incident') return { state: { ...state, failures: recentFailures(failures, at) } }
+  const expiresAt = state.pinned ? null : state.mini ? state.expiresAt : at + INCIDENT_CONFIG.autoExitMs
+  return { state: { ...state, failures: failures.slice(-INCIDENT_CONFIG.maxFailures), expiresAt } }
 }
 
 /**
@@ -444,12 +433,6 @@ export function incidentTransitionLines(t: IncidentTransition, agentsInRoom: { n
   const lines: string[] = []
   if (t.entered) {
     switch (t.entered) {
-      case 'failures': {
-        const n = recentFailures(t.state.failures, t.state.startedAt ?? Date.now()).length
-        const last = t.state.failures[t.state.failures.length - 1]
-        lines.push(`🔴 ${n} tool failures in 5 min — INCIDENT MODE ON. Prod is down. Everyone to the war room.${last?.label ? ` Latest: ${clip(last.label, 120)}.` : ''}`)
-        break
-      }
       case 'deploy-fail': {
         const deploy = [...t.state.failures].reverse().find(f => f.tool === 'deploy')
         lines.push(`🔴 ${deploy?.target ? `The ${deploy.target} deploy` : 'A deploy'} failed — INCIDENT MODE ON. Prod is down. Everyone to the war room.`)

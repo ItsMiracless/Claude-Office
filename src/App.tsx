@@ -4,7 +4,7 @@ import './styles/office.css'
 import './styles/rooms.css'
 import './styles/incident.css'
 import './styles/meters.css'
-import SlackChat, { ChatMessage, getAvatarSrc } from './components/SlackChat'
+import SlackChat, { ChatMessage, getAvatarSrc, type PageLine } from './components/SlackChat'
 import Character from './components/Character'
 import ResilientImg from './components/ResilientImg'
 import FurnitureRenderer from './components/FurnitureRenderer'
@@ -588,6 +588,7 @@ const App: React.FC = () => {
     isSystem = false,
     id?: number,
     tag?: 'prompt' | 'reply',
+    textKey?: PageLine,
   ) => {
     setMessages(prev => [...prev.slice(-50), {
       id: id ?? makeMsgId(),
@@ -599,6 +600,7 @@ const App: React.FC = () => {
       timestamp: timeNow(),
       isSystem,
       tag,
+      textKey,
       reactions: undefined,
       // Why: resolved now, so the transcript keeps the name and face a line was
       // posted under even if the Office cast is re-dealt later (C47)
@@ -687,12 +689,13 @@ const App: React.FC = () => {
     if (arrivedRef.current) return
     arrivedRef.current = true
     const bossCfg = AGENT_CONFIGS[BOSS_ROLE] ?? AGENT_CONFIGS['default']
-    addMsg(bossCfg.title, BOSS_ROLE, bossCfg.color, '👑 clocked in')
+    // Why the key: this runs before the server's snapshot applies its language
+    addMsg(bossCfg.title, BOSS_ROLE, bossCfg.color, t('ui.office.bossClockedIn'), false, undefined, undefined, 'bossClockedIn')
     // Live: each session's Claude posts its own clock-in when it walks in (reducer)
     if (!isSimMode || isStaffSim) return
     const claudeCfg = AGENT_CONFIGS[CLAUDE_ROLE] ?? AGENT_CONFIGS['default']
     setTimeout(() => {
-      addMsg(claudeCfg.title, CLAUDE_ROLE, claudeCfg.color, '🤖 clocked in')
+      addMsg(claudeCfg.title, CLAUDE_ROLE, claudeCfg.color, t('ui.office.clockedInMsg'))
     }, 1500)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -1123,7 +1126,7 @@ const App: React.FC = () => {
     // 0-3s: Office is just Antony, settling in
     timers.push(setTimeout(() => {
       addMsg(bossCfg.title, BOSS_ROLE, bossCfg.color,
-        officeSim0 ? "👑 World's Best Boss clocked in, let's sell some paper" : '👑 clocked in, lets get to work')
+        officeSim0 ? t('ui.office.demoBossClockedInOffice') : t('ui.office.demoBossClockedIn'))
     }, 2000))
 
     // 4s: Antony types a question in Slack

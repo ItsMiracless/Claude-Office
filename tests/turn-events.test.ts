@@ -122,11 +122,13 @@ describe('session_prompt (UserPromptSubmit)', () => {
       type: 'session_prompt', ...ALPHA, promptId: 'p-3', text: 'Agent "Count etc" finished',
       isWakeup: true, wakeupAgentId: 'ac5ff55b850b4fecf', wakeupStatus: 'completed',
     })
+    // Claude Code's words, not the boss's: never broadcast, never the last prompt
     expect(ev).toMatchObject({
-      type: 'session_prompt', isWakeup: true, text: 'Agent "Count etc" finished',
-      wakeupAgentId: 'ac5ff55b850b4fecf', wakeupOfficeId: 'agent-a1', wakeupStatus: 'completed',
-      main: expect.objectContaining({ state: 'working', lastPrompt: 'Agent "Count etc" finished', promptId: 'p-3' }),
+      type: 'session_prompt', isWakeup: true, text: '',
+      wakeupAgentId: 'ac5ff55b850b4fecf', wakeupOfficeId: 'agent-a1', wakeupName: 'Agent', wakeupStatus: 'completed',
+      main: expect.objectContaining({ state: 'working', promptId: 'p-3' }),
     })
+    expect(ev.main.lastPrompt).not.toBe('Agent "Count etc" finished')
     expect(ev).not.toHaveProperty('messageId')
     expect((await chatRows(office)).length).toBe(before)
 
@@ -323,7 +325,7 @@ describe('the transcript stays behind the token', () => {
 
   it('GET /chat without the token (the watcher, any local process) never returns prompt/reply rows; with it, it does; ?since and ?recipient behave the same', async () => {
     const open = await openChatRows(office)
-    expect(open.map(m => m.text)).toEqual(['starting: Count etc', 'nice', 'ping'])
+    expect(open.map(m => m.text)).toEqual(['started on: Count etc', 'nice', 'ping'])
     expect(open.some(m => m.msg_type === 'prompt' || m.msg_type === 'reply')).toBe(false)
 
     const withToken = await chatRows(office)
@@ -332,7 +334,7 @@ describe('the transcript stays behind the token', () => {
     ])
 
     const since = await request(office.server.app).get('/chat?since=1')
-    expect(since.body.messages.map((m: any) => m.text)).toEqual(['starting: Count etc', 'nice', 'ping'])
+    expect(since.body.messages.map((m: any) => m.text)).toEqual(['started on: Count etc', 'nice', 'ping'])
     const sinceToken = await request(office.server.app).get('/chat?since=1').set('Authorization', `Bearer ${office.server.AUTH_TOKEN}`)
     expect(sinceToken.body.messages).toHaveLength(5)
     const inbox = await request(office.server.app).get('/chat?recipient=Agent')
@@ -371,7 +373,7 @@ describe('main-thread tool calls (agent_working without an agent)', () => {
     expect(office.server.sessions.get(ALPHA.sessionId).lastStatus).toBe('editing index.js')
     // The broadcast shape is unchanged
     const ev = office.server.processEvent({ type: 'agent_working', status: 'running: make', ...ALPHA })
-    expect(ev).toEqual({ type: 'agent_working', agentId: undefined, status: 'running: make', sessionId: ALPHA.sessionId, project: 'alpha', timestamp: expect.any(Number) })
+    expect(ev).toEqual({ type: 'agent_working', agentId: undefined, status: 'running: make', tool: 'Bash', sessionId: ALPHA.sessionId, project: 'alpha', timestamp: expect.any(Number) })
   })
 
   it("a worker's tool call leaves main alone", () => {

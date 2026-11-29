@@ -193,8 +193,6 @@
       }
     },
     "needsYou": {
-      "permission": "✋ braucht dich: {what}",
-      "permissionBare": "✋ braucht dich — Freigabe",
       "input": "✋ braucht Eingabe: {what}",
       "inputBare": "✋ braucht Eingabe",
       "idle": "💤 Leerlauf",
@@ -280,16 +278,9 @@
       "tip": {
         "tool": "Tool: {tool}",
         "project": "Projekt: {project}",
-        "cwd": "cwd: {cwd}",
         "model": "Modell: {model}",
-        "started": "gestartet: {source}",
-        "registry": "claude: {status} (Registry)",
-        "claude": "claude: {state}",
-        "pid": "pid {pid}",
         "workers": "Helfer: {count} ({working} arbeiten)",
-        "ended": "beendet",
-        "endedReason": "beendet ({reason})",
-        "session": "Session {id}"
+        "ended": "beendet"
       }
     },
     "today": {
@@ -1223,8 +1214,7 @@
       "needsToken": "🔒 {command} braucht das Office-Auth-Token — führe {script} im Office-Checkout aus, das schickt es mit (siehe README › Chat)"
     },
     "agents": {
-      "starting": "startet: {task}",
-      "done": "fertig: {result}"
+      "starting": "startet: {task}"
     },
     "recap": {
       "quiet": "📋 Rückblick: bisher ein ruhiger Tag — noch nichts in den Büchern. Genieß es, solange es anhält.",

@@ -193,8 +193,6 @@
       }
     },
     "needsYou": {
-      "permission": "✋ precisa de você: {what}",
-      "permissionBare": "✋ precisa de você — permissão",
       "input": "✋ precisa de resposta: {what}",
       "inputBare": "✋ precisa de resposta",
       "idle": "💤 prompt ocioso",
@@ -280,16 +278,9 @@
       "tip": {
         "tool": "ferramenta: {tool}",
         "project": "projeto: {project}",
-        "cwd": "cwd: {cwd}",
         "model": "modelo: {model}",
-        "started": "início: {source}",
-        "registry": "claude: {status} (registro)",
-        "claude": "claude: {state}",
-        "pid": "pid {pid}",
         "workers": "funcionários: {count} ({working} trabalhando)",
-        "ended": "encerrada",
-        "endedReason": "encerrada ({reason})",
-        "session": "sessão {id}"
+        "ended": "encerrada"
       }
     },
     "today": {
@@ -1223,8 +1214,7 @@
       "needsToken": "🔒 {command} precisa do token de autenticação do escritório — rode {script} a partir do checkout do escritório, que o envia (veja README › Chat)"
     },
     "agents": {
-      "starting": "começando: {task}",
-      "done": "feito: {result}"
+      "starting": "começando: {task}"
     },
     "recap": {
       "quiet": "📋 Resumo: dia tranquilo até agora — nada registrado ainda. Aproveitem enquanto dura.",

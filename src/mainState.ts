@@ -69,12 +69,26 @@ export function needsYouShort(kind: NeedsYouKind): string {
 }
 
 /** Claude's status line (and chat line) for a needs-you event: only what the event says */
-export function needsYouLabel(needsYou: NeedsYou): string {
+/** What a permission asks to do, by tool: never the tool's own name */
+function permissionAsk(toolName: string | undefined): string {
+  switch (toolName) {
+    case 'Bash':      return t('ui.needsYou.ask.run')
+    case 'Write':     return t('ui.needsYou.ask.write')
+    case 'Edit': case 'MultiEdit': case 'NotebookEdit': return t('ui.needsYou.ask.edit')
+    case 'WebFetch':  return t('ui.needsYou.ask.fetch')
+    default:          return t('ui.needsYou.ask.tool')
+  }
+}
+
+/** @param name who asks, in front of a permission ("Elaine minta izin menjalankan perintah: ...") */
+export function needsYouLabel(needsYou: NeedsYou, name?: string): string {
   const { kind, toolName, summary, message } = needsYou
   switch (kind) {
     case 'permission': {
-      const what = [toolName, summary].filter(Boolean).join(' · ')
-      return what ? t('ui.needsYou.permission', { what }) : t('ui.needsYou.permissionBare')
+      // What it asks to do in words; the command or file itself stays, it is what the owner decides on
+      const ask = permissionAsk(toolName)
+      if (name) return summary ? t('ui.needsYou.askingBy', { name, ask, what: summary }) : t('ui.needsYou.askingByBare', { name, ask })
+      return summary ? t('ui.needsYou.asking', { ask, what: summary }) : t('ui.needsYou.askingBare', { ask })
     }
     case 'agent-input':
       return summary || message ? t('ui.needsYou.input', { what: summary || message || '' }) : t('ui.needsYou.inputBare')

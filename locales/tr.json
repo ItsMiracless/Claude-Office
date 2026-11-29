@@ -193,8 +193,6 @@
       }
     },
     "needsYou": {
-      "permission": "✋ seni bekliyor: {what}",
-      "permissionBare": "✋ seni bekliyor — izin",
       "input": "✋ girdi bekliyor: {what}",
       "inputBare": "✋ girdi bekliyor",
       "idle": "💤 boşta bekliyor",
@@ -280,16 +278,9 @@
       "tip": {
         "tool": "araç: {tool}",
         "project": "proje: {project}",
-        "cwd": "cwd: {cwd}",
         "model": "model: {model}",
-        "started": "başlangıç: {source}",
-        "registry": "claude: {status} (kayıt)",
-        "claude": "claude: {state}",
-        "pid": "pid {pid}",
         "workers": "çalışanlar: {count} ({working} çalışıyor)",
-        "ended": "bitti",
-        "endedReason": "bitti ({reason})",
-        "session": "oturum {id}"
+        "ended": "bitti"
       }
     },
     "today": {
@@ -1223,8 +1214,7 @@
       "needsToken": "🔒 {command} için ofis auth token'ı gerekir — ofis checkout'undan {script} çalıştır, token'ı o gönderir (bkz. README › Chat)"
     },
     "agents": {
-      "starting": "başlıyor: {task}",
-      "done": "bitti: {result}"
+      "starting": "başlıyor: {task}"
     },
     "recap": {
       "quiet": "📋 Özet: bugün şimdiye kadar sakin — kayıtlarda henüz bir şey yok. Tadını çıkarın.",

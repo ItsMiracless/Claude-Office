@@ -68,7 +68,7 @@ describe('roster (shared/staff.js)', () => {
     expect(list.find(m => m.agentType === 'elaine')).toMatchObject({ name: 'Elaine', role: 'ai-engineer', manager: true })
     expect(list.find(m => m.agentType === 'airbnb-analis')).toMatchObject({ name: 'Valen', title: 'AirBNB' })
     expect(list.some(m => m.agentType === 'bebong')).toBe(false)
-    expect(list.find(m => m.agentType === 'tools-officer')).toMatchObject({ name: 'Theo', title: 'Tools Officer', role: 'typescript-pro' })
+    expect(list.find(m => m.agentType === 'tools-officer')).toMatchObject({ name: 'Theo', title: 'Pengelola Tools', role: 'typescript-pro' })
     // The TM Property team, on faces the Website team does not wear
     expect(list.find(m => m.agentType === 'properti-designer')).toMatchObject({ name: 'Nadia', title: 'Desainer Properti', role: 'performance-engineer' })
     expect(list.find(m => m.agentType === 'properti-engineer')).toMatchObject({ name: 'Kevin', title: 'Engineer Properti', role: 'security-auditor' })
@@ -251,7 +251,7 @@ describe('called in, then back to the routine', () => {
     expect(seated.position).toEqual(seated.deskPosition)
 
     s = reduceOffice(s, { type: 'agent_working', agentId: worker.id, status: 'reading UU PPN' }, env({ now: T0 + 6000 })).state
-    expect(s.agents.find(a => a.id === worker.id)!.statusText).toBe('reading UU PPN')
+    expect(s.agents.find(a => a.id === worker.id)!.statusText).toMatch(/^is reading a file for /)
   })
 
   it('on completion it gives the desk up and goes back to being idle staff, not out of the door', () => {
