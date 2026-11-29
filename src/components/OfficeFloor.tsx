@@ -18,7 +18,7 @@
 
 import React, { useMemo } from 'react'
 import {
-  OFFICE_LAYOUT, FLOOR_PLAN, STAGE_W, STAGE_H, WALL_H, DOOR_HALF, DOOR_HEIGHT, DOOR_SIDE, toStage,
+  OFFICE_LAYOUT, FLOOR_PLAN, STAGE_W, STAGE_H, WALL_H, DOOR_HALF, DOOR_HEIGHT, DOOR_SIDE, toStage, chipAnchor,
   type Cell, type FloorTone, type OfficeLayout, type Projection,
 } from '../floorPlan'
 import type { TvMode } from '../roomLife'
@@ -240,10 +240,11 @@ function GlassWalls({ P, cell, pal }: { P: Projection; cell: Cell; pal: Palette 
   )
 }
 
-/** The name on a zone: a white chip at its front corner, capitals spaced wide */
+/** The name on a zone: a white chip at its front edge (or its side, chipAnchor), capitals spaced wide */
 function Chip({ P, cell }: { P: Projection; cell: Cell }) {
   if (!cell.zone.label) return null
-  const corner = toStage(P, cell.u1, (cell.v0 + cell.v1) / 2)
+  const anchor = chipAnchor(cell)
+  const corner = toStage(P, anchor.u, anchor.v)
   const text = cell.zone.label.toUpperCase()
   // Why measured by hand: an SVG cannot size a box to its text before layout; 13.2 units a capital at this size and spacing
   const w = text.length * 13.2 + 46

@@ -58,6 +58,8 @@ export interface FloorZone {
   props?: ZoneProp[]
   /** A pod with low glass walls and a doorway in front, like the rooms along the back */
   walled?: boolean
+  /** Where its name chip hangs: 'front' (default) on its front edge, 'side' on its left-hand edge when a pod's desks stand behind the front one */
+  chip?: 'front' | 'side'
 }
 
 export interface FloorPlanConfig {
@@ -77,7 +79,8 @@ export const FLOOR_PLAN: FloorPlanConfig = {
   subtitle: 'Irvin & tim',
   columns: 3,
   rooms: [
-    { id: 'lounge', label: 'Lounge', tone: 'sand', desks: [], props: ['sofa', 'rug', 'coffee', 'water', 'plant'] },
+    // Its chip on the side: on the front edge it lay over the Pajak pod's first desk
+    { id: 'lounge', label: 'Lounge', tone: 'sand', desks: [], props: ['sofa', 'rug', 'coffee', 'water', 'plant'], chip: 'side' },
     { id: 'manager', label: 'Manager · Elaine', tone: 'teal', desks: [CLAUDE, 'elaine'], props: ['board', 'filing', 'printer'] },
     { id: 'owner', label: 'Ruang Irvin', tone: 'walnut', desks: [BOSS], props: ['rug', 'shelf', 'tv', 'plant'] },
   ],
@@ -110,6 +113,12 @@ const MARGIN = 2.2
 const AISLE = 3.8
 const POD = 11.5
 const ROOM_DEPTH = 11.5
+/**
+ * How far forward (floor units, towards its front edge) a row of desks sits in a
+ * glass-walled pod. Why 1.64: the first desk needs about 1.6 to stand 5 units clear of
+ * the back glass, and past 1.66 the last desk reaches within 1 unit of the front glass
+ */
+const WALLED_FORWARD = 1.64
 /** Room the slab leaves at the bottom of the stage, and how wide the plan may be (stage units) */
 const BOTTOM = 30
 const PLAN_WIDTH = 1488
@@ -300,8 +309,11 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
     const uvs = used.map(uvOf)
     const span = (k: 'u' | 'v') => (Math.min(...uvs.map(o => o[k])) + Math.max(...uvs.map(o => o[k]))) / 2
     // Why 0.6 forward: the desks rise from their feet towards the back, so the
-    // drawn island sits a little behind its feet
-    const centreUV = { u: (cell.u0 + cell.u1) / 2 - span('u') + 0.6, v: (cell.v0 + cell.v1) / 2 - span('v') }
+    // drawn island sits a little behind its feet. A row in a glass-walled pod
+    // goes further forward (WALLED_FORWARD): its outer desk stood through the
+    // pod's back glass (Irvin: Nadia's desk in TM Property)
+    const forward = rowed && cell.zone.walled ? WALLED_FORWARD : 0.6
+    const centreUV = { u: (cell.u0 + cell.u1) / 2 - span('u') + forward, v: (cell.v0 + cell.v1) / 2 - span('v') }
     const centreStage = toStage(P, centreUV.u, centreUV.v)
     const centre = { x: (centreStage.x / STAGE_W) * 100, y: (centreStage.y / STAGE_H) * 100 }
     cell.zone.desks.forEach((owner, i) => {
@@ -535,6 +547,16 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
 
 function offsetPct(p: { x: number; y: number }, dx: number, dy: number) {
   return { x: round1(p.x + dx), y: round1(p.y + dy) }
+}
+
+/**
+ * Where a zone's name chip hangs: the floor point its top edge is centred under.
+ * 'front' is the middle of its front edge (u1); 'side' is on its left-hand edge
+ * (v1), set back from the middle so the chip clears the plant in the front corner.
+ */
+export function chipAnchor(cell: Cell): { u: number; v: number } {
+  if (cell.zone.chip === 'side') return { u: (cell.u0 + cell.u1) / 2 - 1.5, v: cell.v1 }
+  return { u: cell.u1, v: (cell.v0 + cell.v1) / 2 }
 }
 
 /** Where a thing hung on the back wall behind a room is, in stage percent (its middle) */
