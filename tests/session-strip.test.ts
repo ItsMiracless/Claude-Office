@@ -35,3 +35,17 @@ describe('clientOf', () => {
     expect(clientOf('x', 'kimi')).toBe('kimi')
   })
 })
+
+// "Elaine 1" on the live strip read as a numbered Elaine: the number is the session's workers (subagents) in the office
+describe('SessionStrip workers badge', () => {
+  const withAgents = (agents: any[]) => renderToStaticMarkup(React.createElement(SessionStrip, { sessions: [{ id: 's1', project: 'demo', state: 'active' }], agents } as any))
+
+  it('shows nothing while the session has no worker in the office', () => {
+    expect(withAgents([])).not.toContain('session-pill-count')
+  })
+
+  it('shows the workers with an icon and says what it counts', () => {
+    const html = withAgents([{ id: 'w1', name: 'Bebong', role: 'x', state: 'working', sessionId: 's1' }])
+    expect(html).toMatch(/class="session-pill-count" title="1 worker"[^>]*>👥 1</)
+  })
+})

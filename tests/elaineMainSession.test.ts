@@ -283,11 +283,15 @@ describe('every main session is Elaine ("*")', () => {
 })
 
 describe('everything else as before', () => {
-  it('with Elaine mapped to one project only, another project still gets its own Claude', () => {
+  it('with Elaine mapped to one project only, another project gets no Claude sprite live (only the team), but one under ?sim', () => {
     setStaffRoster([{ agentType: 'elaine', name: 'Elaine', role: 'ai-engineer', manager: true, mainSessionProjects: ['claude-workspace'] }])
-    const { state } = run(office(), [{ type: 'session_started', ...WS }, { type: 'session_started', ...OTHER }])
-    expect(claudeSprites(state).map(a => a.project)).toEqual(['ain-management'])
-    expect(claudeSprites(state)[0].name).toBe('Claude')
+    const actions: OfficeAction[] = [{ type: 'session_started', ...WS }, { type: 'session_started', ...OTHER }]
+    const { state } = run(office(), actions)
+    expect(claudeSprites(state)).toEqual([])
+    expect(elaine(state).project).toBe('claude-workspace')
+    let sim = office()
+    for (const a of actions) sim = reduceOffice(sim, a, env({ live: false })).state
+    expect(claudeSprites(sim).map(a => a.project)).toEqual(['ain-management'])
   })
 
   it('with the staff switched off a claude-workspace session gets a normal Claude', () => {
