@@ -622,6 +622,9 @@ CUSTOM_AGENTS = {
     'researcher':              ('test-engineer',        'Researcher'),
     'qa-security-reviewer':    ('debugger',             'Sasha'),
     'tools-officer':           ('typescript-pro',       'Theo'),
+    'properti-designer':       ('performance-engineer', 'Nadia'),
+    'properti-engineer':       ('security-auditor',     'Kevin'),
+    'properti-konten':         ('prompt-engineer',      'Mira'),
 }
 
 def name_for(subagent_type, role):
