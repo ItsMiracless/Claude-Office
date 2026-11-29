@@ -427,6 +427,27 @@ describe('permission cards and needs-you lines name the session behind Elaine', 
     expect(permissionWhere({ sessionId: 'abcdef123456' })).toBe('abcdef12')
   })
 
+  it('a /rename\'d session Elaine plays is folded into her one pill; its title shows in the tooltip', () => {
+    const sessions = [
+      { id: 'ain-1', project: 'ain-management', state: 'active' },
+      { id: 'tmp-1', project: 'scratchpad', title: 'audit kode', state: 'active' },
+    ]
+    const html = strip(sessions, [])
+    expect(html.match(/class="session-pill /g)).toHaveLength(1)
+    expect(html).toMatch(/class="session-pill-project">Elaine</)
+    expect(html).toContain('audit kode — scratchpad')
+    expect(pillLabel(sessions[1] as never)).toBe('Elaine')
+    expect(sessionLabel(sessions[1] as never)).toBe('Elaine · scratchpad · audit kode')
+  })
+
+  it('with the staff switched off a /rename\'d session keeps its title as its pill', () => {
+    setStaffRoster([])
+    const html = strip([{ id: 'ain-1', project: 'ain-management', state: 'active' }, { id: 'tmp-1', project: 'scratchpad', title: 'audit kode', state: 'active' }], [])
+    expect(html.match(/class="session-pill /g)).toHaveLength(2)
+    expect(html).toMatch(/class="session-pill-project">audit kode</)
+    expect(sessionLabel({ id: 'tmp-1', project: 'scratchpad', title: 'audit kode', state: 'active' } as never)).toBe('audit kode')
+  })
+
   it('the status strip\'s lists name each session as "Elaine · <project>"', () => {
     expect(sessionLabel({ id: 'ain-1', project: 'ain-management', state: 'active' } as never)).toBe('Elaine · ain-management')
     expect(sessionLabel({ id: 'h-1', cwd: '/home/user', hooked: false, state: 'active' } as never)).toBe('Elaine · user')

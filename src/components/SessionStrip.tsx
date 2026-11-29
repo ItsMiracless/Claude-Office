@@ -42,12 +42,12 @@ interface SessionStripProps {
   agents: Agent[]
 }
 
-/** What the pill is labelled: the title, the registry name for an unhooked session, else the project */
+/** What the pill is labelled: the staff member who plays it (Elaine, even after /rename), the title, the registry name for an unhooked session, else the project */
 export function pillLabel(session: SessionInfo): string {
-  if (session.title) return session.title
-  // A session a resident staff member plays (Elaine) carries that member's name
+  // A session a resident staff member plays carries that member's name: one pill, whatever its title
   const lead = leadOf(session)
   if (lead) return lead.name
+  if (session.title) return session.title
   if (session.hooked === false) return session.registry?.name ?? session.project ?? projectFromCwd(session.cwd) ?? session.id.slice(0, 8)
   return session.project ?? session.id.slice(0, 8)
 }
@@ -57,13 +57,22 @@ function sessionProject(s: SessionInfo): string | undefined {
 }
 
 function leadOf(s: SessionInfo) {
-  return s.title ? undefined : staffForProject(sessionProject(s))
+  return staffForProject(sessionProject(s))
 }
 
-/** One session named where it comes from: "Elaine · ain-management" for one a staff member plays, else its pill label */
+/**
+ * One session named where it comes from, as its permission card names it (PermissionCard permissionWhere):
+ * "Elaine · ain-management", "Elaine · scratchpad · <title>" for one a staff member plays, else its pill label
+ */
 export function sessionLabel(session: SessionInfo): string {
   const lead = leadOf(session)
-  return lead ? `${lead.name} · ${sessionProject(session) ?? session.id.slice(0, 8)}` : pillLabel(session)
+  return lead ? [lead.name, sessionProject(session) ?? session.id.slice(0, 8), session.title].filter(Boolean).join(' · ') : pillLabel(session)
+}
+
+/** A session's line in its staff member's pill tooltip: "<title> — <project>", or the project */
+function sessionLine(s: SessionInfo): string {
+  const project = sessionProject(s) ?? s.id.slice(0, 8)
+  return s.title ? `${s.title} — ${project}` : project
 }
 
 /** Most urgent first: needs-you > error > working > compacting > waiting > idle; an ended session last */
@@ -97,9 +106,9 @@ export function pillTooltip(session: SessionInfo, claude: Agent | undefined, wor
     unhooked ? notHookedHint() : null,
     pillLabel(session),
     // A pill named after the staff member playing it still says which project(s) it stands for
-    ...(leadOf(session) ? (group.length > 1 ? group : [session]).map(s => t('ui.sessions.tip.project', { project: sessionProject(s) ?? s.id.slice(0, 8) }) + (group.length > 1 && s.main?.state ? ` — ${s.main.state}` : '')) : []),
+    ...(leadOf(session) ? (group.length > 1 ? group : [session]).map(s => t('ui.sessions.tip.project', { project: sessionLine(s) }) + (group.length > 1 && s.main?.state ? ` — ${s.main.state}` : '')) : []),
     clientLabel(session.id, session.client) ? t('ui.sessions.tip.tool', { tool: clientLabel(session.id, session.client) ?? '' }) : null,
-    session.title && session.project ? t('ui.sessions.tip.project', { project: session.project }) : null,
+    session.title && session.project && !leadOf(session) ? t('ui.sessions.tip.project', { project: session.project }) : null,
     unhooked && session.registry?.name && session.project && session.registry.name !== session.project ? t('ui.sessions.tip.project', { project: session.project }) : null,
     session.cwd ? t('ui.sessions.tip.cwd', { cwd: session.cwd }) : null,
     session.model || claude?.model ? t('ui.sessions.tip.model', { model: session.model ?? claude?.model ?? '' }) : null,
