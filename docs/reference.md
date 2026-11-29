@@ -857,6 +857,47 @@ requires the token, conversation text requires it, and the rest stay open:
   is localhost only, and anything on the machine can already read
   `~/.claude/settings.json`.
 
+## Install di HP (app "Kantor AI")
+
+An office served over HTTPS (the VPS install, `deploy/install-vps.sh`) can be
+installed on a phone as an app: it opens full screen from its own icon, with
+no browser bar, and stays signed in (the login cookie lasts 400 days and the
+office token stays in the app's storage).
+
+**Android (Chrome):** buka `https://<domain>/`, login, lalu menu ⋮ ›
+**Install app** (atau *Tambahkan ke layar utama* › *Instal*). Ikon "Kantor AI"
+muncul di layar utama dan laci aplikasi.
+
+**iPhone / iPad (Safari):** buka `https://<domain>/`, login, lalu tombol
+**Bagikan** › **Add to Home Screen** (*Tambahkan ke Layar Utama*) › **Add**.
+Buka dari ikon itu, bukan dari tab Safari: hanya di sana ia tampil layar penuh.
+iOS dapat menyimpan login app ini terpisah dari Safari; bila diminta, login
+sekali lagi di dalam app pada pembukaan pertama.
+
+How it works:
+
+- `public/manifest.webmanifest` (name, `display: standalone`, icons in
+  `public/icons/`) and the tags in `index.html` (theme colour, Apple touch
+  icon, `viewport-fit=cover`; the phone layouts already pad for the notch).
+- `public/sw.js`, a small hand-written service worker, registered by
+  `src/pwa.ts` only in a production build in a secure context and never in
+  the desktop app. It caches only the static art and the hashed bundles
+  (`/assets/`, `/sprites/`, `/rooms/`, `/icons/`, cache-first). Opening the
+  office always goes to the network, so a signed-out page is never shown from
+  a cache; with no network it shows `/offline.html`. It never touches the
+  data routes, the WebSocket, an event stream, `/login`, `/logout`,
+  `/auth/*`, a non-GET or any request with an `Authorization` header.
+- Each build stamps its own cache name into `dist/sw.js`
+  (`scripts/sw-stamp.mjs`), so a deploy installs a new worker, which drops
+  the old cache and takes over without reloading an open page; the next
+  open runs the new build.
+- The server sends `/sw.js` and `/manifest.webmanifest` with
+  `Cache-Control: no-cache`. They, the icons and `/offline.html` need no
+  login (nginx passes them to the office server like any non-page path;
+  they hold nothing private), while every data route still needs the token.
+- `npm run build && node scripts/pwa-smoke.mjs` asks headless Chromium
+  whether the build is installable (needs a global Playwright).
+
 ## Phone mode
 
 See the office on a phone mounted next to your monitor. Three ways, all off

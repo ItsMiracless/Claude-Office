@@ -541,9 +541,18 @@ function remoteAuthed(req) {
 
 const UI_DIR = process.env.AGENT_OFFICE_UI_DIR || join(__dirname, '..', 'dist')
 const UI_AVAILABLE = existsSync(join(UI_DIR, 'index.html'))
+// The installable app's worker and manifest (public/sw.js): revalidated on
+// every fetch, so a deploy reaches an installed phone app on its next start.
+// Every listener that serves the built UI uses these options.
+const UI_NO_CACHE = new Set([join(UI_DIR, 'sw.js'), join(UI_DIR, 'manifest.webmanifest')])
+const UI_STATIC = {
+  dotfiles: 'ignore',
+  redirect: false,
+  setHeaders: (res, file) => { if (UI_NO_CACHE.has(file)) res.setHeader('Cache-Control', 'no-cache') },
+}
 // The built UI's files alone, for a request through a proxy name without a
 // token (see "Remote hosts"): what it does not hold falls to a 401, never to a route
-const remoteStatic = UI_AVAILABLE ? express.static(UI_DIR, { dotfiles: 'ignore', redirect: false }) : null
+const remoteStatic = UI_AVAILABLE ? express.static(UI_DIR, UI_STATIC) : null
 
 // ---------------------------------------------------------------------------
 // office.config.json
@@ -3970,7 +3979,7 @@ setInterval(() => sweepStale(), 5 * 60_000).unref()
 // ---------------------------------------------------------------------------
 
 if (UI_AVAILABLE) {
-  app.use(express.static(UI_DIR))
+  app.use(express.static(UI_DIR, { setHeaders: UI_STATIC.setHeaders }))
 } else {
   app.get('/', (_req, res) => {
     res.status(404).json({
@@ -4451,7 +4460,7 @@ function createLanApp(state) {
   })
   // Reads of the built UI only: no POST, no OPTIONS, no API route
   lanApp.use((req, res, next) => (UI_AVAILABLE && (req.method === 'GET' || req.method === 'HEAD') ? next() : res.status(404).json({ error: 'Not found' })))
-  if (UI_AVAILABLE) lanApp.use(express.static(UI_DIR, { dotfiles: 'ignore', redirect: false }))
+  if (UI_AVAILABLE) lanApp.use(express.static(UI_DIR, UI_STATIC))
   lanApp.use((_req, res) => res.status(404).json({ error: 'Not found' }))
   lanApp.use(jsonErrorHandler)
   return lanApp
@@ -4609,7 +4618,7 @@ function createLanFullApp(state) {
 
   // --- 3: the built UI's files ------------------------------------------
   if (UI_AVAILABLE) {
-    const ui = express.static(UI_DIR, { dotfiles: 'ignore', redirect: false })
+    const ui = express.static(UI_DIR, UI_STATIC)
     lanApp.use((req, res, next) => (req.method === 'GET' || req.method === 'HEAD' ? ui(req, res, next) : next()))
   }
 
