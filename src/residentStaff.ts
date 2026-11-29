@@ -91,6 +91,17 @@ export function isIdleStaff(a: Pick<Agent, 'id' | 'staffType'>): boolean {
   return !!a.staffType && a.id === staffAgentId(a.staffType)
 }
 
+/**
+ * A live office with resident staff on its floor shows only its team: the
+ * boss and the roster's members. No MCP worker, no stand-in for a subagent
+ * that is not staff, no Claude sprite, and no line nobody wrote (the boss's
+ * praise, break chatter, random office events). ?sim and an office without
+ * staff keep the old behaviour.
+ */
+export function teamOnly(agents: readonly Pick<Agent, 'staffType'>[], live: boolean): boolean {
+  return live && agents.some(a => !!a.staffType)
+}
+
 /** "Rio · AirBNB" */
 export function staffLabel(member: Pick<StaffMember, 'name' | 'title'>): string {
   return member.title ? `${member.name} · ${member.title}` : member.name

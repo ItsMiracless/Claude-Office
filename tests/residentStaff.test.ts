@@ -57,6 +57,7 @@ const session = (sessionId: string) => ({ type: 'session_started' as const, sess
 afterEach(() => { setStaffRoster(undefined) })
 
 /** The roster without anyone playing the main sessions: each session then seats a Claude (a real worker taking a desk) */
+// Why the fillers below reduce under ?sim (live: false): live, a staffed office seats no Claude (teamOnly)
 const sessionsSeatClaudes = () => setStaffRoster(getStaffRoster().map(({ mainSessionProjects: _, ...m }) => m))
 
 describe('roster (shared/staff.js)', () => {
@@ -171,7 +172,7 @@ describe('idle staff', () => {
     expect(sitting.length).toBeGreaterThan(0)
 
     // Real workers (sessions' Claudes) take every desk, the ones idle staff sit at included...
-    for (let i = 0; i < desks.size; i++) s = reduceOffice(s, session(`w-${i}`), env()).state
+    for (let i = 0; i < desks.size; i++) s = reduceOffice(s, session(`w-${i}`), env({ live: false })).state
     const given = new Set(s.agents.filter(a => !isIdleStaff(a)).map(a => a.assignedSpotId))
     expect(sitting.every(a => given.has(a.visitSpotId))).toBe(true)
     // ...and whoever sat there gets up on the next frame
@@ -376,7 +377,7 @@ describe('called in, then back to the routine', () => {
     let s = office()
     // Every desk but the boss's and the Claude's (src/floorPlan.ts), then some
     const desks = MAIN_ROOM.agentSpots.filter(sp => sp.type === 'desk').length
-    for (let i = 0; i < desks; i++) s = reduceOffice(s, session(`w-${i}`), env()).state
+    for (let i = 0; i < desks; i++) s = reduceOffice(s, session(`w-${i}`), env({ live: false })).state
     expect(s.lobby.length).toBeGreaterThan(0)
     const r = reduceOffice(s, spawn('ui-ux-designer'), env())
     const adel = r.state.agents.find(a => a.id === 'agent-ui-ux-designer')!

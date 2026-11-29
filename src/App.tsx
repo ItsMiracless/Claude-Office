@@ -65,7 +65,7 @@ import { openRoomSet, previewAllRooms } from './roomAccess'
 import { roomOf, TRANSFER_MAX_MS } from './roomTransfer'
 import { switcherModel, viewableRoom } from './roomSwitcher'
 import { startRoomsDemo } from './roomsDemo'
-import { initialStaff, isIdleStaff } from './residentStaff'
+import { initialStaff, isIdleStaff, teamOnly } from './residentStaff'
 
 // ---------------------------------------------------------------------------
 // Placement helper — loaded via ?helper query param
@@ -1383,6 +1383,9 @@ const App: React.FC = () => {
     const bossCfg = AGENT_CONFIGS[BOSS_ROLE] ?? AGENT_CONFIGS['default']
 
     function fireEvent() {
+      // Why not in a live staffed office: "Deploy successful", the boss's line and the
+      // reactions are made up, and there only what the team really did is posted (teamOnly)
+      if (teamOnly(agentsRef.current, !isSimMode)) return
       const event = pickEvent()
 
       // Post main slack announcement (system message)
