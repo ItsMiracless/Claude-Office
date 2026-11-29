@@ -12,6 +12,13 @@
 
 import { boardChatLines, getShownBoard, type TaskBoardInfo } from './taskBoard'
 import { list } from './i18n'
+import { OFFICE_LAYOUT } from './floorPlan'
+
+/** Where to stand for a thing in the office: the floor plan's place for it (src/floorPlan.ts errands) */
+function near(id: string): { x: number; y: number } {
+  const at = OFFICE_LAYOUT.errands[id]
+  return { x: at.x, y: at.y }
+}
 
 export interface Interaction {
   walkTo: { x: number; y: number }
@@ -38,20 +45,20 @@ export function getInteraction(furnitureId: string, board: TaskBoardInfo | null 
   switch (furnitureId) {
     // Plants — water them
     case 'plant-1':
-      return { walkTo: { x: 90, y: 65 }, effect: '/sprites/effects/watering-can.png', duration: 3000, chatMessage: list('chatter.interactions.plant1'), cooldown: 30000 }
+      return { walkTo: near('plant-1'), effect: '/sprites/effects/watering-can.png', duration: 3000, chatMessage: list('chatter.interactions.plant1'), cooldown: 30000 }
     case 'plant-2':
-      return { walkTo: { x: 41, y: 40 }, effect: '/sprites/effects/watering-can.png', duration: 3000, chatMessage: list('chatter.interactions.plant2'), cooldown: 30000 }
+      return { walkTo: near('plant-2'), effect: '/sprites/effects/watering-can.png', duration: 3000, chatMessage: list('chatter.interactions.plant2'), cooldown: 30000 }
     case 'plant-3':
-      return { walkTo: { x: 30, y: 72 }, effect: '/sprites/effects/watering-can.png', duration: 3000, chatMessage: list('chatter.interactions.plant3'), cooldown: 30000 }
+      return { walkTo: near('plant-3'), effect: '/sprites/effects/watering-can.png', duration: 3000, chatMessage: list('chatter.interactions.plant3'), cooldown: 30000 }
     case 'plant-4':
-      return { walkTo: { x: 87, y: 66 }, effect: '/sprites/effects/watering-can.png', duration: 3000, chatMessage: list('chatter.interactions.plant4'), cooldown: 30000 }
+      return { walkTo: near('plant-4'), effect: '/sprites/effects/watering-can.png', duration: 3000, chatMessage: list('chatter.interactions.plant4'), cooldown: 30000 }
     case 'plant-5':
-      return { walkTo: { x: 58, y: 81 }, effect: '/sprites/effects/watering-can.png', duration: 3000, chatMessage: list('chatter.interactions.plant5'), cooldown: 30000 }
+      return { walkTo: near('plant-5'), effect: '/sprites/effects/watering-can.png', duration: 3000, chatMessage: list('chatter.interactions.plant5'), cooldown: 30000 }
 
     // Coffee machine
     case 'coffee':
       return {
-        walkTo: { x: 76, y: 56 },
+        walkTo: near('coffee'),
         effect: '/sprites/effects/need-coffee.png',
         duration: 4000,
         chatMessage: list('chatter.interactions.coffee'),
@@ -62,7 +69,7 @@ export function getInteraction(furnitureId: string, board: TaskBoardInfo | null 
     // Filing cabinet
     case 'filing-1':
       return {
-        walkTo: { x: 47, y: 58 },
+        walkTo: near('filing-1'),
         effect: '/sprites/effects/post-it.png',
         duration: 3000,
         chatMessage: list('chatter.interactions.filing'),
@@ -73,7 +80,7 @@ export function getInteraction(furnitureId: string, board: TaskBoardInfo | null 
     // Printer
     case 'printer-1':
       return {
-        walkTo: { x: 83, y: 63 },
+        walkTo: near('printer-1'),
         effect: '/sprites/effects/post-it.png',
         duration: 3000,
         chatMessage: list('chatter.interactions.printer'),
@@ -92,25 +99,25 @@ export function getInteraction(furnitureId: string, board: TaskBoardInfo | null 
 
     // Background hotspots
     case 'fire-extinguisher':
-      return { walkTo: { x: 16, y: 66 }, effect: '/sprites/effects/fire.png', duration: 3000, chatMessage: list('chatter.interactions.fireExtinguisher'), cooldown: 30000 }
+      return { walkTo: near('fire-extinguisher'), effect: '/sprites/effects/fire.png', duration: 3000, chatMessage: list('chatter.interactions.fireExtinguisher'), cooldown: 30000 }
 
     case 'water-cooler':
-      return { walkTo: { x: 53, y: 47 }, effect: '/sprites/effects/glass-water.png', duration: 3000, chatMessage: list('chatter.interactions.waterCooler'), cooldown: 10000 }
+      return { walkTo: near('water-cooler'), effect: '/sprites/effects/glass-water.png', duration: 3000, chatMessage: list('chatter.interactions.waterCooler'), cooldown: 10000 }
 
     case 'bell':
-      return { walkTo: { x: 63, y: 46 }, effect: '/sprites/effects/star.png', duration: 2000, chatMessage: list('chatter.interactions.bell'), cooldown: 20000, sound: 'bell' }
+      return { walkTo: near('bell'), effect: '/sprites/effects/star.png', duration: 2000, chatMessage: list('chatter.interactions.bell'), cooldown: 20000, sound: 'bell' }
 
     case 'kanban-board':
       return {
-        walkTo: { x: 78, y: 48 }, effect: '/sprites/effects/post-it.png', duration: 4000, cooldown: 15000,
+        walkTo: near('kanban-board'), effect: '/sprites/effects/post-it.png', duration: 4000, cooldown: 15000,
         chatMessage: board ? boardChatLines(board) : list('chatter.interactions.kanban'),
       }
 
     case 'ship-it-poster':
-      return { walkTo: { x: 16, y: 55 }, effect: '/sprites/effects/rocket.png', duration: 3000, chatMessage: list('chatter.interactions.shipItPoster'), cooldown: 30000 }
+      return { walkTo: near('ship-it-poster'), effect: '/sprites/effects/rocket.png', duration: 3000, chatMessage: list('chatter.interactions.shipItPoster'), cooldown: 30000 }
 
     case 'tv-monitor':
-      return { walkTo: { x: 85, y: 50 }, effect: '/sprites/effects/typing.png', duration: 3000, chatMessage: list('chatter.interactions.tvMonitor'), cooldown: 15000 }
+      return { walkTo: near('tv-monitor'), effect: '/sprites/effects/typing.png', duration: 3000, chatMessage: list('chatter.interactions.tvMonitor'), cooldown: 15000 }
 
     default:
       return null

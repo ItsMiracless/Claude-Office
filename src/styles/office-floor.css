@@ -1,0 +1,84 @@
+/* office-floor.css - the code-drawn office floor plan (src/components/OfficeFloor.tsx) */
+
+.office-floor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+/* The chips: over the desks of the row in front, under speech bubbles and the inspector */
+.office-floor.office-floor-labels { z-index: 100; }
+
+.office-floor .of-night,
+.office-floor .of-night-ground { fill: #05070C; transition: opacity 1.2s ease; }
+.office-floor .of-lamps { transition: opacity 1.2s ease; mix-blend-mode: screen; }
+
+.office-floor .of-title {
+  font: 800 44px/1 'Inter', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.22em;
+  fill: #E8ECF4;
+}
+.office-floor .of-subtitle {
+  font: 600 19px/1 'Inter', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.24em;
+  fill: #9AA3B5; /* about 7:1 on the dark ground */
+}
+
+.office-floor .of-chip-box {
+  fill: #161B25;
+  stroke: rgba(200, 215, 240, 0.22);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+}
+.office-floor .of-chip-text {
+  font: 700 17px/1 'Inter', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  fill: #EEF1F6;
+}
+
+/* The pixel sprites stand on the plan a little smaller than in the painted
+   office (floorPlan.ts SPRITE_SCALE), scaled about their feet */
+.room-container.floorplan .character-wrapper,
+.room-container.floorplan .furniture-item:not(.hotspot) {
+  scale: var(--fp-scale, 1);
+  /* Why 0 0: the scale applies before the translate(-50%, -100%) that stands the
+     sprite on its point, so scaling about the box corner keeps the feet there */
+  transform-origin: 0 0;
+}
+
+/* Night: the header dims with the room (still about 6:1) */
+.office-floor.is-night .of-title { fill: #C9D0DC; }
+.office-floor.is-night .of-subtitle { fill: #8A93A6; }
+
+/* The words on a character stay their own size (Sasha: a name tag at 0.6 was
+   7 px): the name tag, the status labels and the speech bubble are scaled back
+   up by the inverse of the sprite scale. Origin: their own anchor point (the
+   top centre of a label under the feet, the bottom centre of a bubble), which
+   with the scale applied before their translate(-50%) is the box corner */
+.room-container.floorplan .char-project,
+.room-container.floorplan .char-waiting,
+.room-container.floorplan .char-needs-you,
+.room-container.floorplan .char-error,
+.room-container.floorplan .char-scene {
+  scale: calc(1 / var(--fp-scale, 1));
+  transform-origin: 0 0;
+}
+.room-container.floorplan .speech-bubble {
+  scale: calc(1 / var(--fp-scale, 1));
+  transform-origin: 0 100%;
+}
+
+/* The bell swings when rung (keyed afresh each ring); still under reduced motion */
+.office-floor .of-bell.ringing { animation: of-bell-swing 0.9s ease-out; }
+@keyframes of-bell-swing {
+  0% { transform: rotate(0); }
+  20% { transform: rotate(18deg); }
+  45% { transform: rotate(-14deg); }
+  70% { transform: rotate(8deg); }
+  100% { transform: rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .office-floor .of-bell.ringing { animation: none; }
+}

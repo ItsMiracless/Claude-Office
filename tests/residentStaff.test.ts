@@ -14,7 +14,7 @@ import {
 } from '../src/officeReducer'
 import {
   initialStaff, isIdleStaff, staffAgentId, getStaffRoster, setStaffRoster, pickStaffActivity, staffLabel, charBaseFor,
-  STAFF_DESK_RESERVE, WHITEBOARD_SPOT,
+  STAFF_DESK_RESERVE, WHITEBOARD_SPOT, staffMember, staffWorkSpot, createStaffAgent,
 } from '../src/residentStaff'
 import { staffRoster, STAFF_SPRITES } from '../shared/staff.js'
 import { ROLE_TO_CHAR } from '../src/config'
@@ -175,8 +175,9 @@ describe('idle staff', () => {
     for (const a of sitting) expect(s.agents.find(o => o.id === a.id)!.state).toBe('changing-room')
   })
 
-  it('move on to another activity by themselves and never start "working"', () => {
+  it('off duty they sit still at their own desks and never start "working" (CALM_IDLE_STAFF)', () => {
     let s = office(ALL_ROOMS)
+    for (const a of s.agents.filter(a => a.staffType)) expect(a.visitSpotId, a.staffType).toBe(`desk-${a.staffType}`)
     const before = new Map(s.agents.map(a => [a.id, `${a.room}:${a.position.x},${a.position.y}`]))
     let r = 0
     s = run(s, 240, now => env({ now, openRooms: ALL_ROOMS, random: () => ((r = (r * 9301 + 49297) % 233280) / 233280) }))
@@ -184,7 +185,18 @@ describe('idle staff', () => {
     expect(staff).toHaveLength(16)
     expect(staff.every(isIdleStaff)).toBe(true)
     expect(staff.some(a => a.state === 'working')).toBe(false)
-    expect(staff.filter(a => before.get(a.id) !== `${a.room}:${a.position.x},${a.position.y}`).length).toBeGreaterThan(5)
+    expect(staff.filter(a => before.get(a.id) !== `${a.room}:${a.position.x},${a.position.y}`)).toHaveLength(0)
+  })
+
+  it('with the routine on (calm off) they go about the office', () => {
+    const s = office(ALL_ROOMS)
+    const ricky = s.agents.find(a => a.staffType === 'pajak-riset-regulasi')!
+    const member = getStaffRoster().find(m => m.agentType === 'pajak-riset-regulasi')!
+    const kinds = new Set<string>()
+    for (let i = 0; i < 40; i++) kinds.add(pickStaffActivity(ricky, member, s.agents, ALL_ROOMS, () => (i * 0.137) % 1, false)?.kind ?? 'none')
+    expect([...kinds].some(k => k !== 'desk' && k !== 'none')).toBe(true)
+    // Calm: it stays at its desk
+    expect(pickStaffActivity(ricky, member, s.agents, ALL_ROOMS, Math.random)).toBeNull()
   })
 
   it('the team lead does rounds and plans at the whiteboard', () => {
@@ -192,7 +204,7 @@ describe('idle staff', () => {
     const elaine = s.agents.find(a => a.staffType === 'elaine')!
     const member = getStaffRoster().find(m => m.agentType === 'elaine')!
     const kinds = new Set<string>()
-    for (let i = 0; i < 40; i++) kinds.add(pickStaffActivity(elaine, member, s.agents, ALL_ROOMS, () => (i * 0.137) % 1)?.kind ?? 'none')
+    for (let i = 0; i < 40; i++) kinds.add(pickStaffActivity(elaine, member, s.agents, ALL_ROOMS, () => (i * 0.137) % 1, false)?.kind ?? 'none')
     expect(kinds.has('rounds')).toBe(true)
     expect(kinds.has('whiteboard')).toBe(true)
     expect(kinds.has('lunch')).toBe(false)
@@ -224,7 +236,8 @@ describe('called in, then back to the routine', () => {
     expect(r.state.agents.some(a => a.id === rega.id)).toBe(false)
     const worker = r.state.agents.find(a => a.id === 'agent-pajak-riset-regulasi')!
     expect(worker).toMatchObject({ name: 'Ricky', role: 'architect-reviewer', staffType: 'pajak-riset-regulasi', task: 'Cari dasar hukum PPN', sessionId: 's1' })
-    expect(worker.assignedSpotId).toMatch(/^spot-/)
+    // At its own desk in the Pajak pod (src/floorPlan.ts)
+    expect(worker.assignedSpotId).toBe('desk-pajak-riset-regulasi')
     expect(worker.position).toEqual(rega.position)
 
     let s = run(r.state, 5, now => env({ now }), 1000, 1000)
@@ -341,17 +354,24 @@ describe('called in, then back to the routine', () => {
     expect(r.state.agents.some(a => a.id === staffAgentId('pajak-riset-regulasi'))).toBe(false)
   })
 
-  it('the team lead works by the meeting room whiteboard when that room is open, else at a desk', () => {
+  it('the team lead works at her desk in the manager\'s room; by the meeting room whiteboard only when that desk is taken', () => {
     const open = reduceOffice(office(ALL_ROOMS), spawn('elaine'), env({ openRooms: ALL_ROOMS })).state
-    expect(open.agents.find(a => a.id === 'agent-elaine')).toMatchObject({ assignedRoom: 'meeting-room', assignedSpotId: WHITEBOARD_SPOT })
+    expect(open.agents.find(a => a.id === 'agent-elaine')).toMatchObject({ assignedRoom: 'main-office', assignedSpotId: 'desk-elaine' })
     const closed = reduceOffice(office(), spawn('elaine'), env()).state
-    expect(closed.agents.find(a => a.id === 'agent-elaine')!.assignedSpotId).toMatch(/^spot-\d+$/)
+    expect(closed.agents.find(a => a.id === 'agent-elaine')!.assignedSpotId).toBe('desk-elaine')
+    // Her desk lent out to a visitor: the whiteboard, as before the floor plan
+    const member = staffMember('elaine')!
+    const desk = MAIN_ROOM.agentSpots.find(sp => sp.id === 'desk-elaine')!
+    const visitor = { ...createStaffAgent(member, 'main-office', desk, T0), id: 'v1', staffType: undefined, assignedSpotId: 'desk-elaine' }
+    expect(staffWorkSpot(member, [visitor], ALL_ROOMS, () => null)?.spot.id).toBe(WHITEBOARD_SPOT)
     expect(ROOMS['meeting-room'].agentSpots.some(sp => sp.id === WHITEBOARD_SPOT)).toBe(true)
   })
 
   it('waits in the lobby when every desk is taken', () => {
     let s = office()
-    for (let i = 0; i < 12; i++) s = reduceOffice(s, session(`w-${i}`), env()).state
+    // Every desk but the boss's and the Claude's (src/floorPlan.ts), then some
+    const desks = MAIN_ROOM.agentSpots.filter(sp => sp.type === 'desk').length
+    for (let i = 0; i < desks; i++) s = reduceOffice(s, session(`w-${i}`), env()).state
     expect(s.lobby.length).toBeGreaterThan(0)
     const r = reduceOffice(s, spawn('ui-ux-designer'), env())
     const adel = r.state.agents.find(a => a.id === 'agent-ui-ux-designer')!

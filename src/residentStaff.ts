@@ -27,12 +27,21 @@ import { LUNCH_ROOM, MEETING_ROOM } from './roomRules'
 import { staffRoster, type StaffMember } from '../shared/staff.js'
 import DEFAULT_ROSTER from '../shared/resident-staff.json'
 import { t } from './i18n'
+import { OFFICE_LAYOUT, reservedDeskIds, staffDeskSpotId } from './floorPlan'
 import { BUILD_TIME_STAFF_SETTING, ROLE_TO_CHAR } from './config'
 
 export type { StaffMember }
 
 /** Prefix of an idle staff member's id */
 export const STAFF_PREFIX = 'staff-'
+
+/**
+ * Staff with nothing to do sit quietly at their own desks instead of going
+ * about the office (Irvin: the office felt too busy). They are drawn dimmed
+ * (Character.tsx, .staff-idle) so the ones at work stand out. false brings
+ * back the old routine: lunch, coffee, chats, strolls.
+ */
+export const CALM_IDLE_STAFF = true
 
 /** Free office desks an idle staff member leaves for real work before it sits at one */
 export const STAFF_DESK_RESERVE = 3
@@ -127,7 +136,8 @@ export function staffSettledState(kind: StaffKind): { state: Agent['state']; eff
 
 // Open floor to stroll to in each room: waypoints in the aisles, off every desk and seat
 const STROLL: Partial<Record<RoomId, string[]>> = {
-  'main-office': ['W-new-1', 'W-new-6', 'W-new-10', 'W-new-22', 'W-new-18', 'W-new-4'],
+  // The floor plan's aisle junctions (src/floorPlan.ts: W-a<row>-<column>)
+  'main-office': OFFICE_LAYOUT.waypoints.filter(w => /^W-a\d+-\d+$/.test(w.id)).map(w => w.id),
   'lunch-room': ['W-lunch-mid', 'W-lunch-east', 'W-lunch-west'],
   'meeting-room': ['W-meet-near-1', 'W-meet-far-1', 'W-meet-end'],
 }
@@ -139,6 +149,13 @@ function waypoint(room: RoomId, id: string): Position | null {
 
 function pick<T>(items: readonly T[], random: () => number): T {
   return items[Math.floor(random() * items.length) % items.length]
+}
+
+/** The desk the floor plan gives this staff member, when nobody else is at it */
+function ownDesk(member: StaffMember, taken: ReadonlySet<string>): AgentSpot | null {
+  const id = staffDeskSpotId(member.agentType)
+  if (!id || taken.has(id)) return null
+  return ROOMS[OFFICE_ROOM].agentSpots.find(s => s.id === id) ?? null
 }
 
 function freeSpots(room: RoomId, taken: ReadonlySet<string>, ...types: AgentSpot['type'][]): AgentSpot[] {
@@ -169,10 +186,27 @@ function tableSeat(room: RoomId, taken: ReadonlySet<string>, agents: readonly Ag
  */
 export function pickStaffActivity(
   agent: Agent, member: StaffMember, agents: readonly Agent[], open: ReadonlySet<RoomId> | undefined, random: () => number,
+  calm: boolean = CALM_IDLE_STAFF,
 ): StaffActivity | null {
   const taken = heldSpotIds(agents as Agent[])
   // Its own spot is not taken from itself
   if (agent.visitSpotId) taken.delete(agent.visitSpotId)
+
+  if (calm) {
+    // Off duty: sit still at its own desk (a hot desk when the plan gives it
+    // none) and stay there. Only when no desk is to be had (every one taken
+    // for real work) does it fall back to the routine below
+    const others = heldSpotIds(agents.filter(a => a.id !== agent.id) as Agent[])
+    const sitting = agent.visitSpotId && roomOf(agent) === OFFICE_ROOM && !others.has(agent.visitSpotId)
+    const ownId = staffDeskSpotId(member.agentType)
+    if (sitting && (agent.visitSpotId === ownId || !ownId)) return null
+    const own = ownDesk(member, taken)
+    if (own) return atSpot('desk', OFFICE_ROOM, own, t('ui.staff.desk'))
+    if (sitting && findSpot(agent.visitSpotId)?.spot.type === 'desk') return null
+    const reserved = reservedDeskIds()
+    const spare = freeSpots(OFFICE_ROOM, taken, 'desk').filter(d => !reserved.has(d.id))
+    if (spare.length) return atSpot('desk', OFFICE_ROOM, spare[0], t('ui.staff.desk'))
+  }
   const has = (room: RoomId) => room === OFFICE_ROOM || !!open?.has(room)
   const options: { weight: number; make: () => StaffActivity | null }[] = []
   const add = (weight: number, make: () => StaffActivity | null) => options.push({ weight, make })
@@ -205,6 +239,11 @@ export function pickStaffActivity(
       const board = ROOMS[MEETING_ROOM].agentSpots.find(s => s.id === WHITEBOARD_SPOT)
       return board && !taken.has(board.id) ? atSpot('whiteboard', MEETING_ROOM, board, t('ui.staff.whiteboard')) : null
     })
+    // ...and works at her own desk in the manager's room between rounds
+    add(3, () => {
+      const own = ownDesk(member, taken)
+      return own ? atSpot('desk', OFFICE_ROOM, own, t('ui.staff.desk')) : null
+    })
     add(1, counter('coffee'))
     add(1, stroll)
   } else {
@@ -218,9 +257,14 @@ export function pickStaffActivity(
     })
     add(2, counter('coffee'))
     add(2, counter('water'))
-    add(2, () => {
+    // Its own desk in its division's pod first (src/floorPlan.ts), else a spare hot desk
+    add(3, () => {
+      const own = ownDesk(member, taken)
+      if (own) return atSpot('desk', OFFICE_ROOM, own, t('ui.staff.desk'))
+      const reserved = reservedDeskIds()
       const desks = freeSpots(OFFICE_ROOM, taken, 'desk')
-      return desks.length > STAFF_DESK_RESERVE ? atSpot('desk', OFFICE_ROOM, pick(desks, random), t('ui.staff.desk')) : null
+      const spare = desks.filter(d => !reserved.has(d.id))
+      return desks.length > STAFF_DESK_RESERVE && spare.length ? atSpot('desk', OFFICE_ROOM, pick(spare, random), t('ui.staff.desk')) : null
     })
     add(1, () => {
       const printer = freeSpots(OFFICE_ROOM, taken, 'printer')
@@ -256,6 +300,9 @@ function nearestStroll(room: RoomId, to: Position): Position | null {
  * @returns the spot, or null when every desk is taken (it waits in the lobby)
  */
 export function staffWorkSpot(member: StaffMember, others: readonly Agent[], open: ReadonlySet<RoomId> | undefined, deskPick: () => AgentSpot | null): { room: RoomId; spot: AgentSpot } | null {
+  // Its own desk in its division's pod (src/floorPlan.ts), the manager's in the manager's room
+  const own = ownDesk(member, heldSpotIds(others as Agent[]))
+  if (own) return { room: OFFICE_ROOM, spot: own }
   if (member.manager && open?.has(MEETING_ROOM)) {
     const board = findSpot(WHITEBOARD_SPOT)
     if (board && !heldSpotIds(others as Agent[]).has(board.spot.id)) return board

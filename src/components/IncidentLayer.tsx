@@ -43,7 +43,7 @@ const DAYS_SIGN   = { x: 6.6, y: 30.5 }   // the small sign baked into the left 
 const INCIDENT_BOARD = { left: 74.07, top: 24.28, width: 12.5, originX: 6.27, originY: 9.62, skewDeg: 3.5 }
 const COUNTER     = { x: 80, y: 54 }      // coffee counter, next to the machine
 
-const DaysSinceSign: React.FC<{ days: number; incident: boolean }> = ({ days, incident }) => {
+const DaysSinceSign: React.FC<{ days: number; incident: boolean; at: Pt }> = ({ days, incident, at }) => {
   const tr = useT()
   const src = useIncidentAsset('daysSign')
   if (!src) return null
@@ -52,7 +52,7 @@ const DaysSinceSign: React.FC<{ days: number; incident: boolean }> = ({ days, in
   return (
     <div
       className={`days-sign${incident ? ' incident' : ''}`}
-      style={{ left: `${DAYS_SIGN.x}%`, top: `${DAYS_SIGN.y}%` }}
+      style={{ left: `${at.x}%`, top: `${at.y}%` }}
       title={incident ? tr('ui.incident.daysSignNow') : tr('ui.incident.daysSignTitle', { days })}
     >
       <img src={src} alt={tr('ui.incident.daysSign')} draggable={false} />
@@ -61,7 +61,20 @@ const DaysSinceSign: React.FC<{ days: number; incident: boolean }> = ({ days, in
   )
 }
 
-const IncidentLayer: React.FC = () => {
+type Pt = { x: number; y: number }
+
+/** Where the fixtures are when the room is not the painted office (the floor plan, src/floorPlan.ts) */
+export interface IncidentFixtures {
+  daysSign: Pt
+  beacon: Pt
+  tv: Pt
+  counter: Pt
+}
+
+const PAINTED: IncidentFixtures = { daysSign: DAYS_SIGN, beacon: DOOR_BEACON, tv: TV_SCREEN, counter: COUNTER }
+
+const IncidentLayer: React.FC<{ fixtures?: IncidentFixtures }> = ({ fixtures }) => {
+  const at = fixtures ?? PAINTED
   const tr = useT()
   const incident = useIncident()
   const active = incident.variant === 'incident'
@@ -83,7 +96,7 @@ const IncidentLayer: React.FC = () => {
 
   return (
     <>
-      <DaysSinceSign days={days} incident={active} />
+      <DaysSinceSign days={days} incident={active} at={at.daysSign} />
 
       {active && (
         <>
@@ -95,15 +108,15 @@ const IncidentLayer: React.FC = () => {
           )}
 
           {/* Beacon over the door: CSS light cone sweep + two alternating frames */}
-          <div className="incident-beacon-sweep" style={{ left: `${DOOR_BEACON.x}%`, top: `${DOOR_BEACON.y}%` }} aria-hidden="true" />
-          <div className="incident-beacon" style={{ left: `${DOOR_BEACON.x}%`, top: `${DOOR_BEACON.y}%` }} title={tr('ui.incident.beacon')}>
+          <div className="incident-beacon-sweep" style={{ left: `${at.beacon.x}%`, top: `${at.beacon.y}%` }} aria-hidden="true" />
+          <div className="incident-beacon" style={{ left: `${at.beacon.x}%`, top: `${at.beacon.y}%` }} title={tr('ui.incident.beacon')}>
             {beacon && <img className="frame-a" src={beacon} alt="" draggable={false} />}
             {beaconLit && <img className="frame-b" src={beaconLit} alt="" draggable={false} />}
           </div>
 
           {/* Status page on the wall TV */}
           {screen && (
-            <div className="incident-tv" style={{ left: `${TV_SCREEN.x}%`, top: `${TV_SCREEN.y}%` }} title={tr('ui.incident.statusPage')}>
+            <div className="incident-tv" style={{ left: `${at.tv.x}%`, top: `${at.tv.y}%` }} title={tr('ui.incident.statusPage')}>
               <img src={screen} alt={tr('ui.incident.rollbackAlt')} draggable={false} />
               {/* Why: the placeholder (the deploy screen) needs the word; the real status-screen art already says ROLLBACK */}
               {screen !== INCIDENT_ASSETS.statusScreen.intended && <span className="incident-tv-label">{tr('ui.incident.rollback')}</span>}
@@ -111,7 +124,8 @@ const IncidentLayer: React.FC = () => {
           )}
 
           {/* Slots that stay empty until the real art is drawn */}
-          {board && (
+          {/* Why only on the painted office: the timeline art is drawn to lean like that wall */}
+          {board && !fixtures && (
             <img className="incident-board" src={board} alt={tr('ui.incident.timeline')} draggable={false}
               style={{
                 left: `${INCIDENT_BOARD.left}%`,
@@ -123,7 +137,7 @@ const IncidentLayer: React.FC = () => {
           )}
           {pizza && (
             <img className="incident-pizza" src={pizza} alt={tr('ui.incident.pizza')} draggable={false}
-              style={{ left: `${COUNTER.x}%`, top: `${COUNTER.y}%` }} />
+              style={{ left: `${at.counter.x}%`, top: `${at.counter.y}%` }} />
           )}
         </>
       )}

@@ -1717,3 +1717,13 @@
   border-bottom: 1px solid #35363a;
   -webkit-app-region: no-drag;
 }
+
+/* Resident staff off duty (src/residentStaff.ts CALM_IDLE_STAFF): dimmed a
+   little and a little greyer, so the ones at work stand out, yet still easy to
+   make out. Not lit up under the pointer: nothing to inspect while off duty
+   (the server does not know them), the tooltip still names them */
+.character-wrapper.staff-idle {
+  opacity: 0.64;
+  filter: saturate(0.6);
+}
+.character-wrapper.staff-idle .char-body-group { pointer-events: auto; }

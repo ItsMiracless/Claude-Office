@@ -1,4 +1,4 @@
-import { currentSeason, useSeasonArt } from './season'
+import { currentSeason, currentQuarter, useSeasonArt } from './season'
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react'
 import './styles/office.css'
 import './styles/rooms.css'
@@ -10,8 +10,7 @@ import ResilientImg from './components/ResilientImg'
 import FurnitureRenderer from './components/FurnitureRenderer'
 import AdventCalendar from './components/AdventCalendar'
 import { DESK_GEOMETRY, deskScreens, previewScreens, type DeskScreen } from './screens'
-import RoomLife from './components/RoomLife'
-import { filingOpen, printJob, tvMode, waterBusy, type LastSignal } from './roomLife'
+import { filingOpen, printJob, tvMode, type LastSignal } from './roomLife'
 import SessionStrip from './components/SessionStrip'
 import Meters from './components/Meters'
 import AgentCard from './components/AgentCard'
@@ -43,7 +42,7 @@ import PhoneOffice from './components/PhoneOffice'
 import { pickEvent } from './events'
 import { getInteraction } from './interactions'
 import {
-  useTheme, getRoomImage, getAngelaCat, getTheme, themedDisplayName,
+  useTheme, getAngelaCat, getTheme, themedDisplayName,
   OFFICE_SIM_TOOL_MESSAGES, OFFICE_SIM_BOSS_PROMPTS,
   assignCharacterToRole, releaseRole, nextUnusedOfficeCharacter, displayNameFromSlug,
 } from './theme'
@@ -55,6 +54,9 @@ import IncidentLayer from './components/IncidentLayer'
 import TaskBoard from './components/TaskBoard'
 import { dispatchTaskBoards } from './taskBoard'
 import RoomBackdrop from './components/RoomBackdrop'
+import OfficeFloor from './components/OfficeFloor'
+import { startStaffSim } from './staffSim'
+import { OFFICE_LAYOUT } from './floorPlan'
 import RoomSwitcher from './components/RoomSwitcher'
 import DoorLinks from './components/DoorLinks'
 import { ROOMS, OFFICE_ROOM, findSpot, type RoomId } from './rooms'
@@ -75,6 +77,8 @@ const params = new URLSearchParams(window.location.search)
 const isHelperMode = params.has('helper')
 const isFitHelper = params.has('fithelper') || params.has('maskhelper')
 const isSimMode = params.has('sim') || params.has('video')
+// ?sim=staff: only the resident staff, now and then called in to work (src/staffSim.ts); no stand-in workers
+const isStaffSim = params.get('sim') === 'staff'
 const isVideoMode = params.has('video')
 // Phone mode: the page holds a viewer key (src/viewerKey.ts, captured in
 // main.tsx). It shows the scene alone (ViewerStage), mounts nothing that
@@ -135,8 +139,6 @@ function makeMsgId() { return -(nextMsgId++) }
 
 // Waypoints for the main office
 const MAIN_WAYPOINTS = MAIN_ROOM.waypoints ?? []
-// Where people stand at the water cooler (it bubbles while someone is there)
-const WATER_SPOTS = MAIN_ROOM.agentSpots.filter(s => s.type === 'water')
 // A swivel chair at every desk, drawn with the room's furniture (src/deskChairs.ts)
 const DESK_CHAIRS = deskChairs(MAIN_ROOM.agentSpots)
 // The main room's desks for the ?screens= preview, with whether their screens face us
@@ -336,7 +338,7 @@ const App: React.FC = () => {
   // no sessions, so the decorative Claude keeps its desk there.
   // The resident staff (src/residentStaff.ts) are in the building from the first frame, live and under ?sim
   if (officeRef.current === null) {
-    const permanent = isSimMode ? [createBoss(), createClaude()] : [createBoss()]
+    const permanent = isSimMode && !isStaffSim ? [createBoss(), createClaude()] : [createBoss()]
     officeRef.current = initialOfficeState([...permanent, ...initialStaff(permanent, ROOMS_IN_USE, Math.random, Date.now())], Date.now())
   }
   const [agents, setAgents] = useState<Agent[]>(() => officeRef.current!.agents)
@@ -387,8 +389,8 @@ const App: React.FC = () => {
 
   // Track interactive furniture state (coffee on/off, filing open/closed)
   const [furnitureStates, setFurnitureStates] = useState<Record<string, string>>({})
-  // The room's props (RoomLife, src/roomLife.ts): the last signal heard drives the
-  // deploy TV and the printer; the bell rings on each bump
+  // The office's props (src/roomLife.ts): the last signal heard drives the deploy
+  // TV and the printer; the bell by the door swings on each bump (OfficeFloor)
   const [lastSignal, setLastSignal] = useState<LastSignal | null>(null)
   const [bellRings, setBellRings] = useState(0)
   // Why a 10 s tick: the TV's SHIPPED / ROLLBACK and a stale deploy end by the clock
@@ -682,7 +684,7 @@ const App: React.FC = () => {
     const bossCfg = AGENT_CONFIGS[BOSS_ROLE] ?? AGENT_CONFIGS['default']
     addMsg(bossCfg.title, BOSS_ROLE, bossCfg.color, '👑 clocked in')
     // Live: each session's Claude posts its own clock-in when it walks in (reducer)
-    if (!isSimMode) return
+    if (!isSimMode || isStaffSim) return
     const claudeCfg = AGENT_CONFIGS[CLAUDE_ROLE] ?? AGENT_CONFIGS['default']
     setTimeout(() => {
       addMsg(claudeCfg.title, CLAUDE_ROLE, claudeCfg.color, '🤖 clocked in')
@@ -878,7 +880,7 @@ const App: React.FC = () => {
   // ?sim: MCP calls and a three-worker session, so the server room
   // and the meeting room have somebody in them too (src/roomsDemo.ts)
   useEffect(() => {
-    if (!isSimMode || isVideoMode || !ROOMS_IN_USE) return
+    if (!isSimMode || isStaffSim || isVideoMode || !ROOMS_IN_USE) return
     return startRoomsDemo(handleEvent)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -889,6 +891,8 @@ const App: React.FC = () => {
 
   useEffect(() => {
     if (!isSimMode) return
+    // ?sim=staff: the real staff only, called in and out as Claude Code would
+    if (isStaffSim) return startStaffSim(handleEvent)
     const timers: ReturnType<typeof setTimeout>[] = []
     const intervals: ReturnType<typeof setInterval>[] = []
 
@@ -1603,12 +1607,13 @@ const App: React.FC = () => {
   // The room itself: the desktop window's centre, or all a viewer page shows
   const scene = (
         <div
-          className={`room-container${flickering ? ' flickering' : ''}${variant === 'incident' && officeInView ? ' incident' : ''}`}
+          className={`room-container${flickering ? ' flickering' : ''}${variant === 'incident' && officeInView ? ' incident' : ''}${officeInView ? ' floorplan' : ''}`}
           style={{
             aspectRatio: '4800/3584',
             width: '100%',
             maxHeight: '100%',
             position: 'relative',
+            ...(officeInView ? { '--fp-scale': OFFICE_LAYOUT.spriteScale } as React.CSSProperties : null),
           }}
         >
           {/* Another room in view: its picture, or the placeholder drawn in code (?rooms=all) */}
@@ -1620,38 +1625,23 @@ const App: React.FC = () => {
             />
           )}
 
-          {/* Room backgrounds — both rendered, night crossfades via opacity. Theme swaps source art. */}
-          {officeInView && <div
-            key={`day-${theme}`}
-            className="room-background"
-            style={{ backgroundImage: `url(${getRoomImage('day')})` }}
-          />}
-          {officeInView && <div
-            key={`night-${theme}`}
-            className="room-background room-background-night"
-            style={{
-              backgroundImage: `url(${getRoomImage('night')})`,
-              opacity: forcedNight ? 1 : dayNightMode === 'auto' ? nightOpacity : dayNightMode === 'night' ? 1 : 0,
-            }}
-          />}
+          {/* The office: the isometric floor plan drawn in code (src/floorPlan.ts, OfficeFloor.tsx) */}
+          {officeInView && (
+            <OfficeFloor
+              night={forcedNight ? 1 : dayNightMode === 'auto' ? nightOpacity : dayNightMode === 'night' ? 1 : 0}
+              theme={theme}
+              season={currentSeason() ?? currentQuarter()}
+              tv={tvMode(agents, lastSignal, roomClock)}
+              bellKey={(officeRef.current?.shoutSeq ?? 0) + bellRings}
+            />
+          )}
 
           {/* Why officeInView on each of these: the desk screens, the wall props, the
               advent calendar, the task board and the incident layer are drawn onto the
               office's picture. Their state lives in App and in their stores, so it
               keeps running while another room is on the stage. */}
           {/* The advent calendar on the back wall, 1 December to 6 January */}
-          {officeInView && currentSeason() === 'christmas' && <AdventCalendar />}
-          {/* The wall props come alive: deploy TV, city windows, water cooler, bell, extinguisher */}
-          {officeInView && <RoomLife
-            tv={tvMode(agents, lastSignal, roomClock)}
-            night={forcedNight ? 1 : dayNightMode === 'auto' ? nightOpacity : dayNightMode === 'night' ? 1 : 0}
-            incident={variant === 'incident'}
-            waterBusy={waterBusy(officeAgents, WATER_SPOTS)}
-            bellKey={(officeRef.current?.shoutSeq ?? 0) + bellRings}
-            dayImage={getRoomImage('day')}
-            nightImage={getRoomImage('night')}
-          />}
-
+          {officeInView && currentSeason() === 'christmas' && <AdventCalendar box={OFFICE_LAYOUT.advent} />}
           {/* The doors in the picture: a click shows the room behind it (the office's door the corridor, the corridor's the rooms) */}
           <DoorLinks room={viewRoom} open={OPEN_ROOMS} onOpen={pickRoom} />
 
@@ -1661,7 +1651,10 @@ const App: React.FC = () => {
           {!officeInView && <FurnitureRenderer items={ROOMS[viewRoom].furniture} />}
 
           {/* The session's real task list on the kanban whiteboard (nothing drawn while no session has tasks) */}
-          {officeInView && <TaskBoard sessions={sessions} night={forcedNight ? 1 : dayNightMode === 'auto' ? nightOpacity : dayNightMode === 'night' ? 1 : 0} onActivate={() => handleFurnitureClick('kanban-board')} />}
+          {officeInView && <TaskBoard rect={OFFICE_LAYOUT.board} sessions={sessions} night={forcedNight ? 1 : dayNightMode === 'auto' ? nightOpacity : dayNightMode === 'night' ? 1 : 0} onActivate={() => handleFurnitureClick('kanban-board')} />}
+
+          {/* The pods' and rooms' name chips, over the desks */}
+          {officeInView && <OfficeFloor layer="labels" night={0} theme={theme} />}
 
           {/* Agents: the ones in the room on the stage */}
           {agents.filter(agent => roomOf(agent) === viewRoom).map(agent => {
@@ -1752,7 +1745,7 @@ const App: React.FC = () => {
           })()}
 
           {/* Incident mode: days-since sign (every mode), tint / beacon / status TV (incident only) */}
-          {officeInView && <IncidentLayer />}
+          {officeInView && <IncidentLayer fixtures={OFFICE_LAYOUT.incident} />}
 
           {/* Day/night overlay */}
           <div className={`day-overlay ${effectivePhase}`} />

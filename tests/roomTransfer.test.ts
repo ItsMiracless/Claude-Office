@@ -331,20 +331,22 @@ describe('with the corridor open the front door is the way in and out', () => {
   })
 
   it('someone waiting for a desk waits in the office lobby, and is seated once a desk is free', () => {
-    // Nine desks for hires: of the office's eleven one is the boss's and one is kept for a session's Claude
-    const ids = Array.from({ length: 10 }, (_, i) => `w${i + 1}`)
+    // Every desk but the boss's goes to a hire (src/floorPlan.ts: the Claude's too, while no session holds it); one more waits
+    const hires = ROOMS['main-office'].agentSpots.filter(s => s.type === 'desk').length - 1
+    const ids = Array.from({ length: hires + 1 }, (_, i) => `w${i + 1}`)
+    const last = ids[ids.length - 1]
     const hired = dispatchAll(liveOffice(), ids.map(id => spawn(id))).state
     // It too comes in by the front door, and is only queued for a desk once it is in the office
-    expect(agent(hired, 'w10')).toMatchObject({ state: 'waiting', room: 'corridor', position: FRONT_DOOR })
+    expect(agent(hired, last)).toMatchObject({ state: 'waiting', room: 'corridor', position: FRONT_DOOR })
     const full = settle(hired).state
-    expect(agent(full, 'w10')).toMatchObject({ state: 'waiting', room: 'main-office' })
-    expect(agent(full, 'w10')!.assignedSpotId).toBeUndefined()
-    expect(full.meta.w10.transfer).toBeUndefined()
+    expect(agent(full, last)).toMatchObject({ state: 'waiting', room: 'main-office' })
+    expect(agent(full, last)!.assignedSpotId).toBeUndefined()
+    expect(full.meta[last].transfer).toBeUndefined()
 
     const freed = reduceOffice(full, { type: 'agent_completed', agentId: 'w1' }, at(T0 + MIN_VISIBLE_TIME)).state
     const after = settle(freed, at(T0 + MIN_VISIBLE_TIME)).state
     expect(agent(after, 'w1')).toBeUndefined()
-    expect(agent(after, 'w10')).toMatchObject({ state: 'working', room: 'main-office', assignedSpotId: agent(full, 'w1')!.assignedSpotId })
+    expect(agent(after, last)).toMatchObject({ state: 'working', room: 'main-office', assignedSpotId: agent(full, 'w1')!.assignedSpotId })
   })
 
   it('a leaver crosses the office to its door, then the corridor to the front door, and is gone there and not before', () => {
@@ -603,7 +605,7 @@ describe("the meeting room: a session's team, or a session waiting on you", () =
     // Eight visitors from elsewhere hold every seat (desks spot-3, spot-4 between them do not matter here)
     const sitters = ROOMS['meeting-room'].agentSpots.map((s, i) =>
       seated(`v${i}`, 'debugger', 'spot-3', { room: 'meeting-room', visitSpotId: s.id, assignedSpotId: undefined, sessionId: 'other' }))
-    const workers = ['w1', 'w2', 'w3'].map((id, i) => seated(id, 'debugger', `spot-${5 + i}`, { sessionId: 's1' }))
+    const workers = ['w1', 'w2', 'w3'].map((id, i) => seated(id, 'debugger', `spot-${4 + i}`, { sessionId: 's1' }))
     const metas = Object.fromEntries(workers.map(w => [w.id, meta(T0)]))
     const e = at(T0 + DWELL_MS.team)
 
