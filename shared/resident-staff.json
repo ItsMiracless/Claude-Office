@@ -15,5 +15,5 @@
   { "agentType": "properti-designer",       "name": "Nadia",    "title": "Desainer Properti", "role": "performance-engineer", "sprite": "security-audit-1" },
   { "agentType": "properti-engineer",       "name": "Kevin",    "title": "Engineer Properti", "role": "security-auditor", "sprite": "explore-1" },
   { "agentType": "properti-konten",         "name": "Mira",     "title": "Konten & SEO Properti", "role": "prompt-engineer" },
-  { "agentType": "properti-riset-pasar",    "name": "Rani",     "title": "Riset Pasar Properti", "role": "architect-reviewer" }
+  { "agentType": "properti-riset-pasar",    "name": "Nathan",     "title": "Riset Pasar Properti", "role": "architect-reviewer" }
 ]
