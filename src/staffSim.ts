@@ -45,6 +45,7 @@ const TASKS: Record<string, string[]> = {
   'properti-designer': ['Desain listing properti', 'Desain brosur properti'],
   'properti-engineer': ['Perbaiki halaman listing properti', 'Siapkan form kontak properti'],
   'properti-konten': ['Tulis konten properti', 'Optimasi SEO listing properti'],
+  'properti-riset-pasar': ['Riset pasar properti Pontianak', 'Kirim laporan pasar ke Telegram'],
 }
 
 /**

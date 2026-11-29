@@ -90,7 +90,7 @@ export const FLOOR_PLAN: FloorPlanConfig = {
     { id: 'pajak', label: 'Pajak', tone: 'sage', desks: ['pajak-analis-data', 'pajak-riset-regulasi', 'pajak-sp2dk-pemeriksaan', 'penerjemah-pajak'] },
     { id: 'airbnb', label: 'AirBNB', tone: 'peach', desks: ['airbnb-analis', 'penerjemah-airbnb'], props: ['plant'] },
     { id: 'website', label: 'Website', tone: 'sky', desks: ['website-maintainer', 'ui-ux-designer', 'backend-senior-engineer', 'qa-security-reviewer'] },
-    { id: 'tools', label: 'Tools & Riset', tone: 'butter', desks: ['researcher', 'tools-officer'], props: ['shelf'] },
+    { id: 'tools', label: 'Tools & Riset', tone: 'butter', desks: ['researcher', 'tools-officer', 'properti-riset-pasar'], props: ['shelf'] },
     { id: 'tamu', label: 'Tamu · Hot desk', tone: 'stone', desks: [GUEST, GUEST, GUEST, GUEST] },
     // The dedicated TM Property team (Nadia, Kevin, Mira): a glass-walled room of its own
     { id: 'tm-property', label: 'TM Property', tone: 'mint', desks: ['properti-designer', 'properti-engineer', 'properti-konten'], walled: true, props: ['plant'] },

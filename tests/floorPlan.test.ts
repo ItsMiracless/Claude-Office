@@ -78,7 +78,7 @@ describe('the floor plan', () => {
     expect(zone('pajak').desks).toEqual(['pajak-analis-data', 'pajak-riset-regulasi', 'pajak-sp2dk-pemeriksaan', 'penerjemah-pajak'])
     expect(zone('airbnb').desks).toEqual(['airbnb-analis', 'penerjemah-airbnb'])
     expect(zone('website').desks).toEqual(['website-maintainer', 'ui-ux-designer', 'backend-senior-engineer', 'qa-security-reviewer'])
-    expect(zone('tools').desks).toEqual(['researcher', 'tools-officer'])
+    expect(zone('tools').desks).toEqual(['researcher', 'tools-officer', 'properti-riset-pasar'])
     expect(zone('manager').desks).toContain('elaine')
     expect(zone('owner').desks).toEqual([BOSS])
     expect(zone('tamu').desks.every(d => d === GUEST)).toBe(true)
