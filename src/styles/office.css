@@ -1718,16 +1718,12 @@
   -webkit-app-region: no-drag;
 }
 
-/* Resident staff off duty (src/residentStaff.ts CALM_IDLE_STAFF): dimmed and a
-   little greyer, so the ones at work stand out; full again under the pointer,
-   where the tooltip names them and says what they are up to */
+/* Resident staff off duty (src/residentStaff.ts CALM_IDLE_STAFF): dimmed a
+   little and a little greyer, so the ones at work stand out, yet still easy to
+   make out. Not lit up under the pointer: nothing to inspect while off duty
+   (the server does not know them), the tooltip still names them */
 .character-wrapper.staff-idle {
-  opacity: 0.5;
-  filter: saturate(0.55);
-  transition: opacity 0.25s ease, filter 0.25s ease;
+  opacity: 0.64;
+  filter: saturate(0.6);
 }
 .character-wrapper.staff-idle .char-body-group { pointer-events: auto; }
-.character-wrapper.staff-idle:hover { opacity: 1; filter: none; }
-@media (prefers-reduced-motion: reduce) {
-  .character-wrapper.staff-idle { transition: none; }
-}

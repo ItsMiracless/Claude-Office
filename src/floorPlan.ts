@@ -275,11 +275,24 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
   for (const cell of cells) {
     const n = cell.zone.desks.length
     if (n === 0) continue
+    // Each desk: a slot of the measured island, shifted. A pod of up to four
+    // seats everyone in front of a desk, back to us (Sasha: the two behind an
+    // island's monitors could not be seen): pairs of front desks set side by
+    // side, each pair one island-pair further along. A walled room and a pod
+    // of more than four keep the island: two facing us, two with their backs.
+    // Why 19.2 across: the next pair's first sitter lands a full seat clear of
+    // this pair's second (5 % to 11 %), so neither sitters nor name tags overlap
+    // and level (0 down): a row across the screen fits the diamond of a pod
+    const PAIR_STEP: [number, number] = [19.2, 0]
+    const rowed = cell.kind !== 'room' && n <= 4
     const order = slotOrder(cell.kind, n)
-    // Centre what is used of the island (its seats and desk feet) on the cell's
-    // floor: the measured island is not symmetric, and a pair or a single desk
-    // uses only part of it
-    const used = order.slice(0, Math.min(n, 4)).map(k => SLOTS[k]).flatMap(sl => [sl.seat, sl.desk])
+    const placed = cell.zone.desks.map((_, i) => rowed
+      ? { slot: SLOTS[i % 2 === 0 ? 'c' : 'b'], shift: [Math.floor(i / 2) * PAIR_STEP[0], Math.floor(i / 2) * PAIR_STEP[1]] as [number, number] }
+      : { slot: SLOTS[order[i % 4] ?? 'a'], shift: [Math.floor(i / 4) * 9 / spriteScale, Math.floor(i / 4) * -6 / spriteScale] as [number, number] })
+    // Centre what is used (the seats and desk feet) on the cell's floor: the
+    // measured island is not symmetric, and a pair or a row uses it differently
+    const add2 = (a: [number, number], b: [number, number]): [number, number] => [a[0] + b[0], a[1] + b[1]]
+    const used = placed.flatMap(p => [add2(p.slot.seat, p.shift), add2(p.slot.desk, p.shift)])
     const uvOf = ([dx, dy]: [number, number]) => {
       const X = (dx * spriteScale * STAGE_W) / 100, Y = (dy * spriteScale * STAGE_H) / 100
       return { u: (Y / P.a + X / (2 * P.a)) / 2, v: (Y / P.a - X / (2 * P.a)) / 2 }
@@ -292,11 +305,9 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
     const centreStage = toStage(P, centreUV.u, centreUV.v)
     const centre = { x: (centreStage.x / STAGE_W) * 100, y: (centreStage.y / STAGE_H) * 100 }
     cell.zone.desks.forEach((owner, i) => {
-      const islandNo = Math.floor(i / 4)
-      const slot = SLOTS[order[i % 4] ?? 'a']
-      // A second island in the same pod stands behind the first
-      const ox = centre.x + islandNo * 9
-      const oy = centre.y - islandNo * 6
+      const { slot, shift } = placed[i]
+      const ox = centre.x + shift[0] * spriteScale
+      const oy = centre.y + shift[1] * spriteScale
       const spotId = owner === BOSS ? 'spot-1' : owner === CLAUDE ? 'spot-2' : owner === GUEST ? `spot-${guestNo++}` : `desk-${owner}`
       const deskId = `desk-${spotId.replace(/^spot-/, 'n')}`
       const z = Math.round(oy)
