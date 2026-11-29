@@ -219,7 +219,7 @@ npx @w17ant/agent-office                 # start the office and open it; Ctrl+C 
 
 `doctor`, `stop`, `uninstall-hooks` and `--detach` work the same way; see [Run it with npx](docs/reference.md#run-it-with-npx).
 
-- **Rather have an app?** Grab the installer for Mac, Windows or Linux from [Releases](https://github.com/W17ant/Claude-Office/releases).
+- **Rather have an app?** Grab the installer for Mac, Windows or Linux from [Releases](https://github.com/W17ant/Claude-Office/releases). On a phone, an office online over HTTPS installs from the browser: [Install di HP](docs/reference.md#install-di-hp-app-kantor-ai).
 - **Nothing showing up?** `npm run doctor` checks the whole setup and tells you what's missing.
 - **Want it gone?** `npm run uninstall-hooks` takes the hooks back out.
 - Works on macOS and Linux, and on Windows through WSL or Git Bash.
