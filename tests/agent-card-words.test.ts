@@ -77,16 +77,25 @@ describe('the inspector card in words', () => {
   })
 })
 
+describe('a resident at rest', () => {
+  it('has no task: its job title is not what it is on', () => {
+    const resting = { ...dion, id: 'staff-website-maintainer', task: 'Website & Deploy', state: 'idle', statusText: 'duduk santai di meja kosong', sessionId: undefined } as Agent
+    const text = visible(resting)
+    expect(text).not.toContain('mengerjakan Website')
+    expect(text).toContain('duduk santai di meja kosong')
+  })
+})
+
 describe('the session pill hover text in words', () => {
   it('project, status and workers; no folder, model, process or session id', () => {
     const session = {
-      id: '11111111-2222-3333-4444-555555555555', project: 'claude-workspace', cwd: '/home/user/claude-workspace', model: 'claude-opus-5-5',
+      id: '11111111-2222-3333-4444-555555555555', project: 'claude-workspace', cwd: '/home/user/claude-workspace', model: 'claude-test-1',
       source: 'startup', state: 'active', registry: { pid: 4242, status: 'busy' },
     }
     const claude = { ...dion, mainState: 'needs-you', statusText: '✋ minta izin menjalankan perintah: rm -rf /home/user/data' } as Agent
     const tip = pillTooltip(session as never, claude, 2, 1)
     expect(tip).toContain('claude-workspace')
     expect(tip).toContain('Butuh izin')
-    for (const word of ['/home/user/claude-workspace', 'opus', '11111111', 'pid', 'startup', 'needs-you']) expect(tip).not.toContain(word)
+    for (const word of ['/home/user/claude-workspace', 'test-1', '11111111', 'pid', 'startup', 'needs-you']) expect(tip).not.toContain(word)
   })
 })

@@ -107,6 +107,7 @@ describe('context: whose work, for what, handed to whom', () => {
   it('the task as a sentence', () => {
     expect(taskLine('Sasha: review PR #9 milik Adel (denah & cahaya kantor)', 'Sasha')).toBe('mereview PR #9 milik Adel (denah & cahaya kantor)')
     expect(taskLine('cek SSL ainmanagement.id')).toBe('mengecek SSL ainmanagement.id')
+    expect(taskLine('Theo: petakan tools untuk Linglong', 'Theo')).toBe('memetakan tools untuk Linglong')
     expect(taskLine('Picking up where they left off')).toBe('')
     expect(taskLine(undefined)).toBe('')
   })
@@ -120,12 +121,26 @@ describe('context: whose work, for what, handed to whom', () => {
     expect(handbackLine({ result: 'done', self: 'Sasha', to: 'Elaine', roster })).toBe('selesai dan melapor ke Elaine')
   })
 
+  it("a task with nothing left in words says the member's usual work instead", () => {
+    expect(topicOf('jalankan npm test untuk PWA', 'Linglong', 'perbaikan kode')).toBe('perbaikan kode')
+    expect(topicOf('', 'Linglong', 'perbaikan kode')).toBe('')
+    expect(taskLine('Sasha: cek `src/` dan `tests/`', 'Sasha')).toBe('mereview PR')
+    expect(taskLine('Linglong: npm test', 'Linglong')).toBe('mengerjakan perbaikan kode')
+    expect(workLine({ tool: 'Read', status: 'reading .env' }, 'Adel: edit `x.css`', 'Adel')).toBe('sedang membaca file untuk desain tampilan')
+    expect(taskLine('Explorer: cek `src/`', 'Explorer')).toBe('')
+  })
+
   it('topicOf drops the name, code and ids', () => {
     expect(topicOf('Dion: deploy `deploy/x` sha 9cbfb4b1e2 ke server', 'Dion')).toBe('deploy ke server')
     // Sasha's sweep: an IP and the empty brackets it leaves, a dotfile, a command, a broken sentence
     expect(topicOf('Dion: deploy hotfix ainmanagement.id ke VPS 203.0.113.5 (`pm2 restart`)', 'Dion')).toBe('deploy hotfix ainmanagement.id ke VPS')
     expect(topicOf('cek variabel di .env.local')).toBe('cek variabel')
-    expect(topicOf('jalankan npm test untuk PWA')).toBe('jalankan untuk PWA')
+    // A command with what follows it, up to a little word; a verb left without its object is a broken sentence
+    expect(topicOf('jalankan npm test untuk PWA')).toBe('')
+    expect(topicOf('git push -u origin main ke GitHub')).toBe('')
+    expect(topicOf('cek .gitignore dan .env')).toBe('')
+    expect(topicOf('perbaiki src/humanize.ts di /home/user/app')).toBe('')
+    expect(topicOf('Linglong: audit IP 10.0.0.12 dan 192.168.1.1:8080 ()', 'Linglong')).toBe('audit IP')
     expect(topicOf('Explore the codebase for `x` in `src/` and `y`')).toBe('')
     expect(topicOf('Polish denah kantor (agent-ac907c2a646caa08d)')).toBe('Polish denah kantor')
     expect(topicOf('Search for the bug in login')).toBe('Search for the bug in login')
@@ -159,6 +174,14 @@ describe('prompts that are not the boss', () => {
       // any lower-case tag with attributes or its own closing tag
       '<new-envelope kind="x">body',
       '<new-envelope>body</new-envelope>',
+      // a neutralised envelope with no attributes, closed the same way or not at all
+      '<\\agent-message>\nlaporan Sasha\n<\\/agent-message>',
+      '<\\agent-message>\nlaporan Sasha\n</agent-message>',
+      // every invisible character a prompt may start with
+      '\u200c<system-reminder>x</system-reminder>',
+      '\u200d<task-notification><task-id>b</task-id></task-notification>',
+      '\u2060<webhook-payload>{"a":1}</webhook-payload>',
+      '\u200b \ufeff<agent-message from="a1">x</agent-message>',
     ]) expect(isMachinePrompt(s), s).toBe(true)
     expect(promptAgentId(report)).toBe('aecff43ffb1ad6c89')
     expect(promptAgentId('<\\agent-message from="a7c3e9f1b2d4">x</agent-message>')).toBe('a7c3e9f1b2d4')
@@ -170,6 +193,9 @@ describe('prompts that are not the boss', () => {
       '<system-reminder> muncul di chat, kenapa?',
       '<agent-message> itu apa',
       '<wake> itu apa?',
+      '<\\agent-message> itu apa',
+      '<\\agent-message> muncul lagi di chat, tolong cek',
+      '\u200b<system-reminder> muncul…',
       'kenapa ada <agent-message from="x"> di chat',
     ]) expect(isMachinePrompt(s), s).toBe(false)
   })

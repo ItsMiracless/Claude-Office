@@ -194,6 +194,8 @@
     "needsYou": {
       "asking": "✋ asks to {ask}: {what}",
       "askingBare": "✋ asks to {ask}",
+      "askingBy": "✋ {name} asks to {ask}: {what}",
+      "askingByBare": "✋ {name} asks to {ask}",
       "ask": {
         "run": "run a command",
         "write": "write a file",
@@ -768,7 +770,7 @@
       "rounds": "checking in on {name}",
       "reporting": "reporting to {name}",
       "whiteboard": "planning at the whiteboard",
-      "calledIn": "called in: {task}",
+      "calledIn": "{boss} called {name} in for {task}",
       "offDuty": "job done, back to the office routine"
     }
   },

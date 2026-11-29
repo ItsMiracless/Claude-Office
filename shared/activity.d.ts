@@ -7,9 +7,9 @@ export function bashKind(command: string): BashKind
 export function toolFromStatus(status: unknown): string | undefined
 export function activityKind(tool: string | undefined, status: string | undefined): ActivityKind
 export const TECH_TEXT: RegExp
-export function topicOf(task: string | undefined, name?: string): string
+export function topicOf(task: string | undefined, name?: string, fallback?: string): string
 export function verdictOf(text: string | undefined): 'pass' | 'returned' | undefined
 export function nameIn(text: string | undefined, names: readonly string[], exclude?: readonly string[]): string | undefined
 export function isMachinePrompt(text: unknown): boolean
 export function promptAgentId(text: unknown): string | undefined
-export function handbackFacts(h: { task?: string; result?: string; self?: string; to?: string; roster?: readonly string[] }): { topic: string; verdict?: 'pass' | 'returned'; owner?: string }
+export function handbackFacts(h: { task?: string; result?: string; self?: string; to?: string; roster?: readonly string[]; work?: string }): { topic: string; verdict?: 'pass' | 'returned'; owner?: string }

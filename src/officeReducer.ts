@@ -73,7 +73,7 @@ import { getVariant, pickIncidentLine } from './incident'
 import { isSignalKind, signalFamily, signalOutcome, signalWhere, SCENE_MS } from './signals'
 import { clientLabel } from './tools'
 import { workLine, taskLine, handbackLine, reportNote, failedRunLine, greenRunLine } from './humanize'
-import { isMachinePrompt } from '../shared/activity.js'
+import { isMachinePrompt, topicOf } from '../shared/activity.js'
 import { t, list } from './i18n'
 import {
   isIdleStaff, staffMember, staffAgentId, getStaffRoster, staffForProject, staffWorkSpot, pickStaffActivity, staffDwellMs, staffSettledState,
@@ -596,8 +596,9 @@ function spawnAgent(state: OfficeState, raw: SpawnFields, env: OfficeEnv, announ
   // newcomer starts there and walks to the office (src/roomTransfer.ts)
   if (hasCorridor(env)) ({ agent, meta } = throughFrontDoor(agent, meta, env))
 
+  // The server's last status line is the hook's raw one ("using SubagentHandback"): in words
   const pendingStatus = raw.status
-    ? { ...state.pendingStatus, [id]: { status: raw.status, failed: false } }
+    ? { ...state.pendingStatus, [id]: { status: workLine({ status: raw.status }, raw.task, raw.name), failed: false } }
     : state.pendingStatus
 
   return {
@@ -620,8 +621,9 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
   if (announce) {
     effects.push({ kind: 'msg', sender: staff.name, role: staff.role, color: cfgFor(staff.role).color, text: taskAnnouncement(task, staff.name) })
   }
-  // The task in words: never its raw text, which carries backticks and agent ids
-  const called = taskLine(task, staff.name)
+  // "Elaine memanggil Linglong untuk perbaikan kode": the task in words, never its raw text
+  const topic = topicOf(task, staff.name, member.work)
+  const lead = getStaffRoster().find(m => m.manager)?.name ?? cfgFor(CLAUDE_ROLE).title
   let agent: Agent = {
     ...staff,
     id,
@@ -633,7 +635,7 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
     visitSpotId: undefined,
     effectKind: undefined,
     lastFailed: undefined,
-    statusText: raw.statusText ?? (called ? t('ui.staff.calledIn', { task: called }) : spawnMessage()),
+    statusText: raw.statusText ?? (topic ? t('ui.staff.calledIn', { boss: lead, name: staff.name, task: topic }) : spawnMessage()),
   }
   let meta: AgentMeta = newMeta(env.now)
   let lobby = state.lobby
@@ -653,8 +655,9 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
     meta = { ...meta, lobbySlot: slot, transfer: moving.transfer }
     lobby = [...lobby, id]
   }
+  // The server's last status line is the hook's raw one ("using SubagentHandback"): in words
   const pendingStatus = raw.status
-    ? { ...state.pendingStatus, [id]: { status: raw.status, failed: false } }
+    ? { ...state.pendingStatus, [id]: { status: workLine({ status: raw.status }, raw.task, raw.name), failed: false } }
     : state.pendingStatus
   return {
     state: {
@@ -967,11 +970,12 @@ function applySession(state: OfficeState, sessionId: string, patch: MainPatch, e
   const prev = agent.mains[sessionId] ?? { at: env.now }
   const mainState = patch.mainState === undefined ? prev.mainState : (patch.mainState ?? undefined)
   const keep = mainState === 'compacting'
+  const needsYou = mainState === 'needs-you' || keep ? (patch.needsYou ?? prev.needsYou) : undefined
   const view: MainView = {
     mainState,
-    needsYou: mainState === 'needs-you' || keep ? (patch.needsYou ?? prev.needsYou) : undefined,
+    needsYou,
     waitingOn: mainState === 'waiting' || keep ? (patch.waitingOn ?? prev.waitingOn) : undefined,
-    statusText: patch.statusText ?? prev.statusText,
+    statusText: askingText(agent, mainState, needsYou) ?? patch.statusText ?? prev.statusText,
     lastFailed: patch.lastFailed ?? prev.lastFailed,
     project: prev.project,
     at: env.now,
@@ -1006,12 +1010,21 @@ function mainCount(state: OfficeState): number {
 }
 
 /** A chat line from a session's Claude; "Claude · <project>" once several terminals are open */
+/** A needs-you bubble says who asks, however it was raised: "✋ Elaine minta izin menjalankan perintah: ..." */
+function askingText(agent: Agent, mainState: MainState | undefined, needsYou: NeedsYou | undefined): string | undefined {
+  return mainState === 'needs-you' && needsYou ? needsYouLabel(needsYou, mainName(agent)) : undefined
+}
+
+/** A session's own character by name: its staff member, another AI tool's (codex:…), else Claude */
+function mainName(claude: Agent): string {
+  return claude.staffType ? claude.name : clientLabel(claude.sessionId) ?? cfgFor(CLAUDE_ROLE).title
+}
+
 function claudeMsg(state: OfficeState, claude: Agent, text: string, tag?: 'prompt' | 'reply'): OfficeEffect {
   // A staff member playing the session (ensureClaude) speaks as itself
   const role = claude.staffType ? claude.role : CLAUDE_ROLE
   const cfg = cfgFor(role)
-  // Why the session's own name: another AI tool's character (codex:…) speaks as that tool
-  const name = claude.staffType ? claude.name : clientLabel(claude.sessionId) ?? cfg.title
+  const name = mainName(claude)
   const sender = mainCount(state) > 1 && claude.project ? `${name} · ${claude.project}` : name
   return { kind: 'msg', sender, role, color: cfg.color, text, agentId: claude.id, ...(tag ? { tag } : {}) }
 }
@@ -1040,12 +1053,13 @@ function applyMain(state: OfficeState, id: string, patch: MainPatch, env: Office
   const seated = agent.state === 'working' || agent.state === 'idle'
   // A memory wipe keeps the wait it interrupted, so PostCompact can restore it
   const keep = mainState === 'compacting'
+  const needsYou = mainState === 'needs-you' || keep ? (patch.needsYou ?? agent.needsYou) : undefined
   const next: Agent = {
     ...agent,
     mainState,
-    needsYou: mainState === 'needs-you' || keep ? (patch.needsYou ?? agent.needsYou) : undefined,
+    needsYou,
     waitingOn: mainState === 'waiting' || keep ? (patch.waitingOn ?? agent.waitingOn) : undefined,
-    statusText: patch.statusText ?? agent.statusText,
+    statusText: askingText(agent, mainState, needsYou) ?? patch.statusText ?? agent.statusText,
     lastFailed: patch.lastFailed ?? agent.lastFailed,
     state: seated ? agentStateFor(mainState) : agent.state,
   }
@@ -1061,7 +1075,7 @@ function applyMain(state: OfficeState, id: string, patch: MainPatch, env: Office
 /** Claude's status line for a server-side main record (snapshot / reconnect) */
 function mainStatusText(main: SessionMain): string | undefined {
   switch (main.state) {
-    case 'working':    return main.lastPrompt ? `✍ ${summarise(main.lastPrompt)}` : t('ui.office.working')
+    case 'working':    return main.lastPrompt && !isMachinePrompt(main.lastPrompt) ? `✍ ${summarise(main.lastPrompt)}` : t('ui.office.working')
     case 'waiting':    return waitingText(main.waitingOn ?? 0)
     case 'idle':       return t('ui.office.turnOver')
     case 'needs-you':  return main.needsYou ? needsYouLabel(main.needsYou) : t('ui.pill.needsYou')
@@ -1490,8 +1504,9 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
           unread: e.unread ?? a.unread,
         }
         if (e.status && e.state === 'working') {
-          if (a.state === 'working') next = { ...next, statusText: e.status }
-          else if (a.state !== 'completed') pendingStatus = { ...pendingStatus, [a.id]: { status: e.status, failed: false } }
+          const status = workLine({ status: e.status }, next.task, a.name)
+          if (a.state === 'working') next = { ...next, statusText: status }
+          else if (a.state !== 'completed') pendingStatus = { ...pendingStatus, [a.id]: { status, failed: false } }
         }
         return next
       })
@@ -1839,7 +1854,7 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
         && mine.needsYou.toolName === fresh.toolName && mine.needsYou.summary === fresh.summary
         && (fromServer?.since === undefined || fromServer.since === mine.needsYou.since)
       const needsYou = same ? mine.needsYou! : fresh
-      const label = needsYouLabel(needsYou)
+      const label = needsYouLabel(needsYou, mainName(claude))
       cur = applySession(cur, sid, { mainState: 'needs-you', needsYou, statusText: label }, env)
       if (!same) {
         effects.push(claudeMsg(cur, claude, label))

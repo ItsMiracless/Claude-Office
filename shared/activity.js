@@ -101,25 +101,32 @@ export const TECH_TEXT = new RegExp([
  */
 const CODE_WORD = /^--?\w|^\.\w|\.(tsx?|jsx?|py|sh|json|md|css|html|ya?ml|conf|env|lock|log)\b|[/\\<>{}=@]|^\d{1,3}(\.\d{1,3}){3}(:\d+)?$|(?=[\w-]*\d)(?=[\w-]*[a-f])\b[a-z]*-?[0-9a-f]{7,}\b/i
 
-/** Little words a sentence cannot end on, or put two of side by side, once code is cut out of it */
-const GLUE = 'for|in|and|or|to|of|the|with|on|at|from|into|di|ke|dan|atau|untuk|dari|dengan|yang|pada|serta'
+/** Little words a sentence cannot end on, start with, or put two of side by side, once code is cut out of it */
+const GLUE = 'for|in|and|or|to|of|the|with|on|at|from|into|then|di|ke|dan|atau|untuk|dari|dengan|yang|pada|serta|lalu'
 const DANGLING = new RegExp(`(\\s+(${GLUE}))+$`, 'i')
-const BROKEN = new RegExp(`\\b(${GLUE})\\s+(${GLUE})\\b`, 'i')
+const BROKEN = new RegExp(`^(${GLUE})\\b|\\b(${GLUE})\\s+(${GLUE})\\b`, 'i')
+/** A verb that needs what was cut out after it: "jalankan untuk PWA" */
+const ORPHAN_VERB = new RegExp(`^(jalankan|run|cek|check|periksa|baca|read|buka|open|edit|ubah|hapus|delete|tulis|write|perbaiki|fix|pasang|install)\\s+(${GLUE})\\b`, 'i')
 
-/** A command and the subcommand after it ("npm test", "git push", "pm2 restart") */
-const COMMAND = new RegExp(String.raw`(^|\s)(npm|npx|pnpm|yarn|node|python3?|pip3?|git|gh|curl|wget|ssh|scp|rsync|sudo|grep|pm2|systemctl|docker|vitest|jest|pytest)(\s+(?!(?:${GLUE})\b)[a-z][\w:-]*)?(?=\s|$)`, 'gi')
+/** A command and its arguments, up to the next little word ("git push -u origin main" in "... ke GitHub") */
+const COMMAND = new RegExp(String.raw`(^|\s)(npm|npx|pnpm|yarn|node|python3?|pip3?|git|gh|curl|wget|ssh|scp|rsync|sudo|grep|pm2|systemctl|docker|vitest|jest|pytest)(\s+(?!(?:${GLUE})\b)\S+)*`, 'gi')
 
 const VAGUE_TASKS = /^(picking up where they left off|working|done|task|tugas)$/i
 
 /**
  * The task in words: its own name in front dropped ("Sasha: ..."), and
- * anything that is code (backticks, paths, ids, flags) taken out.
+ * anything that is code (backticks, commands, paths, dotfiles, IPs, ids,
+ * flags) taken out. What is left of a sentence code was cut out of, when it
+ * is broken or a word or less, is no topic: `fallback` then (the member's
+ * usual work, "perbaikan kode"), or ''.
  * @param {string | undefined} task
  * @param {string} [name] the worker's own name
+ * @param {string} [fallback] what to say instead when the task has nothing left in words
  */
-export function topicOf(task, name) {
+export function topicOf(task, name, fallback = '') {
   let s = String(task ?? '').replace(/\s+/g, ' ').trim()
   if (name) s = s.replace(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[:\\-—]\\s*`, 'i'), '')
+  const none = s ? fallback : ''
   const words = s.split(' ').length
   s = s
     .replace(/`[^`]*`/g, ' ')
@@ -131,10 +138,10 @@ export function topicOf(task, name) {
     .replace(/[(\[]\s*[)\]]/g, ' ')
     .replace(/\s+([,.;:)])/g, '$1').replace(/\s+/g, ' ').trim()
     .replace(/[\s,;:—-]+$/, '')
-  // What is left of a sentence code was cut out of: no topic rather than a broken one
-  if (s.split(' ').length < words && BROKEN.test(s)) return ''
+  const cut = s.split(' ').length < words
+  if (cut && (BROKEN.test(s) || ORPHAN_VERB.test(s))) return none
   s = s.replace(DANGLING, '').trim()
-  if (VAGUE_TASKS.test(s) || s.length < 3) return ''
+  if (VAGUE_TASKS.test(s) || s.length < 3 || (cut && !s.includes(' '))) return none
   return s.length > 70 ? `${s.slice(0, 69).replace(/\s+\S*$/, '')}…` : s
 }
 
@@ -183,7 +190,7 @@ export function isMachinePrompt(text) {
   const tag = LEAD_TAG.exec(s)
   if (!tag) return false
   const [open, name, attrs] = tag
-  return !!attrs.trim() || s.includes(`</${name}>`) || /^\s*[{[]/.test(s.slice(open.length))
+  return !!attrs.trim() || new RegExp(`<\\\\?/${name}>`).test(s) || /^\s*[{[]/.test(s.slice(open.length))
 }
 
 /** The sender id in `<agent-message from="...">`, when there is one */
@@ -196,8 +203,8 @@ export function promptAgentId(text) {
  * the server's own): the task in words, a reviewer's verdict, and for a
  * report sent back, whose work it goes back to.
  */
-export function handbackFacts({ task, result, self = '', to = '', roster = [] }) {
+export function handbackFacts({ task, result, self = '', to = '', roster = [], work = '' }) {
   const verdict = verdictOf(result)
   const owner = verdict === 'returned' ? nameIn(task, roster, [self, to]) ?? nameIn(result, roster, [self, to]) : undefined
-  return { topic: topicOf(task, self), verdict, owner }
+  return { topic: topicOf(task, self, work), verdict, owner }
 }

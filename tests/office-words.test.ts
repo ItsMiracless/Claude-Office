@@ -55,7 +55,7 @@ function play(actions: OfficeAction[]): { state: OfficeState; effects: OfficeEff
 }
 
 const sasha = { id: 'agent-toolu_01S', name: 'Sasha', role: 'debugger', agentType: 'qa-security-reviewer', task: 'Sasha: review PR #9 milik Adel (denah & cahaya kantor)' }
-const linglong = { id: 'agent-toolu_01L', name: 'Linglong', role: 'code-reviewer', agentType: 'backend-senior-engineer', task: 'pekerjaan PWA' }
+const linglong = { id: 'agent-toolu_01L', name: 'Linglong', role: 'code-reviewer', agentType: 'backend-senior-engineer', task: 'Linglong: jalankan `npx vitest run` di /home/user/app' }
 const DAY: OfficeAction[] = [
   { type: 'session_started', ...WS },
   { type: 'session_prompt', ...WS, text: 'Sprite messagenya mohon direvisi' },
@@ -90,8 +90,23 @@ describe('a day at the office in plain words', () => {
     expect(lines.length).toBeGreaterThan(5)
     for (const line of [...lines, ...bubbles]) expect(TECH_TEXT.test(line) || /203\.0|\(\)|agent-ac9|session_/.test(line), line).toBe(false)
     expect(lines.filter(l => l.startsWith('📬'))).toHaveLength(5)
-    expect(lines).toContain('sedang menjalankan tes untuk pekerjaan PWA')
+    expect(lines).toContain('sedang menjalankan tes untuk perbaikan kode')
     expect(lines.filter(l => l.startsWith('❌ Tes gagal'))).toEqual(['❌ Tes gagal di pekerjaan Linglong — sedang diperbaiki'])
+  })
+
+  it('a member called in says who called it in, for what, in words', () => {
+    const { bubbles } = play(DAY)
+    expect(bubbles).toContain('Elaine memanggil Sasha untuk review PR #9 milik Adel (denah & cahaya kantor)')
+    // Nothing left of the task in words: the member's usual work
+    expect(bubbles).toContain('Elaine memanggil Linglong untuk perbaikan kode')
+    expect(bubbles.some(b => b.includes('dipanggil kerja'))).toBe(false)
+  })
+
+  it('a permission bubble names who asks, and keeps the command the boss decides on', () => {
+    const { effects, bubbles } = play([...DAY, { type: 'session_needs_you', ...WS, kind: 'permission', toolName: 'Bash', summary: 'git push origin main' }] as OfficeAction[])
+    const asking = 'Elaine minta izin menjalankan perintah: git push origin main'
+    expect(bubbles.some(b => b.endsWith(asking))).toBe(true)
+    expect(effects.some(e => e.kind === 'msg' && e.text.endsWith(asking))).toBe(true)
   })
 
   it("a red run names the worker the server names, even one the page has not seated", () => {

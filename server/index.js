@@ -3253,7 +3253,8 @@ function handbackText(agent, result) {
   if (result === 'session ended') return t('server.agents.sessionEnded')
   const roster = staffNow()
   const to = (agent.parentId && activeAgents.get(agent.parentId)?.name) || roster.find(m => m.manager)?.name || t('server.agents.lead')
-  const { topic, verdict, owner } = handbackFacts({ task: agent.task, result, self: agent.name, to, roster: roster.map(m => m.name) })
+  const work = roster.find(m => m.name === agent.name)?.work
+  const { topic, verdict, owner } = handbackFacts({ task: agent.task, result, self: agent.name, to, roster: roster.map(m => m.name), work })
   const base = topic ? t('server.agents.handback', { task: topic, to }) : t('server.agents.handbackBare', { to })
   if (verdict === 'pass') return base + t('server.agents.verdictPass')
   if (verdict !== 'returned') return base
@@ -3307,7 +3308,7 @@ function applyEvent(body) {
       saveAgents()
 
       // Proactive message — announce the task in chat, in words (no code or ids)
-      const topic = topicOf(record.task, record.name)
+      const topic = topicOf(record.task, record.name, staffNow().find(m => m.name === record.name)?.work)
       if (topic) {
         const chatMsg = addMessage({ sender: record.name, role: record.role, text: t('server.agents.starting', { task: topic }) })
         broadcast({ type: 'chat_message', ...chatMsg })

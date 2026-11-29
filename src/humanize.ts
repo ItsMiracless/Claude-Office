@@ -8,6 +8,10 @@
 import { activityKind, toolFromStatus, topicOf, nameIn, handbackFacts, TECH_TEXT, type ActivityKind } from '../shared/activity.js'
 import { t, currentLanguage } from './i18n'
 import { BOSS_NAME } from './config'
+import { getStaffRoster } from './residentStaff'
+
+/** A member's usual work ("perbaikan kode"), for a task with nothing left in words */
+const workOf = (name?: string) => getStaffRoster().find(m => m.name === name)?.work
 
 // Why a switch, not a table of keys: the locale check only follows literal keys
 function words(kind: ActivityKind): string {
@@ -56,7 +60,7 @@ export function workLine(call: ToolCall, task?: string, name?: string): string {
   if (plain && !call.failed && !call.denied) return call.status!
   const activity = words(kind)
   if (call.failed || call.denied) return t('ui.activity.trouble', { activity })
-  const topic = topicOf(task, name)
+  const topic = topicOf(task, name, workOf(name))
   return topic ? t('ui.activity.lineFor', { activity, topic }) : t('ui.activity.line', { activity })
 }
 
@@ -68,12 +72,12 @@ const VERBS_ID: Record<string, string> = {
   research: 'meriset', analisis: 'menganalisis', analyze: 'menganalisis', redesign: 'mendesain ulang', polish: 'merapikan',
   rapikan: 'merapikan', balas: 'membalas', deploy: 'men-deploy', pasang: 'memasang', install: 'memasang', update: 'memperbarui',
   kirim: 'mengirim', siapkan: 'menyiapkan', setup: 'menyiapkan', jalankan: 'menjalankan', ubah: 'mengubah', tambah: 'menambah',
-  susun: 'menyusun', hapus: 'menghapus', pindahkan: 'memindahkan', lacak: 'melacak',
+  susun: 'menyusun', hapus: 'menghapus', pindahkan: 'memindahkan', lacak: 'melacak', petakan: 'memetakan',
 }
 
 /** "mereview PR #9 milik Adel (denah & cahaya kantor)" — what the task is, as a sentence; '' when it says nothing */
 export function taskLine(task: string | undefined, name?: string): string {
-  const topic = topicOf(task, name)
+  const topic = topicOf(task, name, workOf(name))
   if (!topic) return ''
   if (currentLanguage() === 'id') {
     const [first, ...rest] = topic.split(' ')
@@ -88,7 +92,7 @@ export interface Handback { task?: string; result?: string; self?: string; to: s
 
 /** "menyerahkan hasil review PR #9 ke Elaine — putusan: dikembalikan ke Adel" */
 export function handbackLine({ task, result, self, to, roster }: Handback): string {
-  const { topic, verdict, owner } = handbackFacts({ task, result, self, to, roster })
+  const { topic, verdict, owner } = handbackFacts({ task, result, self, to, roster, work: workOf(self) })
   const base = topic ? t('ui.activity.handback', { task: topic, to }) : t('ui.activity.handbackBare', { to })
   if (verdict === 'pass') return base + t('ui.activity.verdictPass')
   if (verdict !== 'returned') return base

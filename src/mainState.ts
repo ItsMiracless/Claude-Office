@@ -80,12 +80,14 @@ function permissionAsk(toolName: string | undefined): string {
   }
 }
 
-export function needsYouLabel(needsYou: NeedsYou): string {
+/** @param name who asks, in front of a permission ("Elaine minta izin menjalankan perintah: ...") */
+export function needsYouLabel(needsYou: NeedsYou, name?: string): string {
   const { kind, toolName, summary, message } = needsYou
   switch (kind) {
     case 'permission': {
       // What it asks to do in words; the command or file itself stays, it is what the owner decides on
       const ask = permissionAsk(toolName)
+      if (name) return summary ? t('ui.needsYou.askingBy', { name, ask, what: summary }) : t('ui.needsYou.askingByBare', { name, ask })
       return summary ? t('ui.needsYou.asking', { ask, what: summary }) : t('ui.needsYou.askingBare', { ask })
     }
     case 'agent-input':

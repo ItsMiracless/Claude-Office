@@ -46,6 +46,8 @@ export function normalizeStaffMember(raw) {
   const member = { agentType, name, role: text(raw.role, 40) ?? 'general-purpose' }
   const title = text(raw.title)
   if (title) member.title = title
+  const work = text(raw.work)
+  if (work) member.work = work
   if (raw.manager === true) member.manager = true
   const projects = Array.isArray(raw.mainSessionProjects)
     ? raw.mainSessionProjects.map(p => text(p, 80)).filter(Boolean).slice(0, 20)
