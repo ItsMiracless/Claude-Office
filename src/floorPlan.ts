@@ -97,19 +97,20 @@ export const STAGE_W = 1508
 export const STAGE_H = 1126
 
 /** How big the pixel sprites (characters, desks, chairs) are drawn on the plan, 1 = their size in the painted office */
-export const SPRITE_SCALE = 0.68
+export const SPRITE_SCALE = 0.6
 
-// Floor units. Why these: a pod of four desks needs about ten units each way
-// at SPRITE_SCALE, and an aisle a little over two so two people pass
-const MARGIN = 1.6
-const AISLE = 2.6
-const POD = 10
-const ROOM_DEPTH = 9.5
+// Floor units. Why these: a pod of four desks needs about nine units each way
+// at SPRITE_SCALE, so 11.5 leaves air round the island; an aisle near four
+// lets two people pass with room to spare (Irvin: lega, tidak sesak)
+const MARGIN = 2.2
+const AISLE = 3.8
+const POD = 11.5
+const ROOM_DEPTH = 11.5
 /** Room the slab leaves at the bottom of the stage, and how wide the plan may be (stage units) */
-const BOTTOM = 46
-const PLAN_WIDTH = 1430
+const BOTTOM = 30
+const PLAN_WIDTH = 1488
 /** How high the back walls stand (stage units) */
-export const WALL_H = 150
+export const WALL_H = 128
 
 export interface Cell {
   zone: FloorZone
@@ -245,12 +246,12 @@ export function buildOfficeLayout(plan: FloorPlanConfig = FLOOR_PLAN): OfficeLay
     const u0 = rowStart(depths, row)
     cells.push({ zone, kind: 'pod', row, col, u0, u1: u0 + depths[row], v0: colV0(col), v1: colV0(col) + POD })
   })
-  // The rest of the last row: a corner with stairs, a shelf and plants
+  // The rest of the last row: a free slot kept for the next team (a dashed outline, a plant)
   for (let i = plan.pods.length; i % plan.columns !== 0; i++) {
     const row = 1 + Math.floor(i / plan.columns)
     const col = i % plan.columns
     const u0 = rowStart(depths, row)
-    cells.push({ zone: { id: `spare-${col}`, label: '', tone: 'stone', desks: [], props: ['stairs', 'plant'] }, kind: 'spare', row, col, u0, u1: u0 + depths[row], v0: colV0(col), v1: colV0(col) + POD })
+    cells.push({ zone: { id: `spare-${col}`, label: '', tone: 'stone', desks: [], props: ['plant'] }, kind: 'spare', row, col, u0, u1: u0 + depths[row], v0: colV0(col), v1: colV0(col) + POD })
   }
 
   // ----- desks -----

@@ -47,12 +47,6 @@ const TONES: Record<FloorTone, string> = {
   sand: '#F4E3C8', teal: '#CDE7E2', walnut: '#E9D2B4', sage: '#D4E8D1', peach: '#F9D9C4',
   sky: '#D3E5F8', butter: '#F5E7B2', stone: '#E7E3DB', rose: '#F5D6D1', mint: '#CBEFE0',
 }
-/** The chip's dot: the same hue, deep enough to read as a colour on white */
-const TONE_INK: Record<FloorTone, string> = {
-  sand: '#B7792C', teal: '#2D8C80', walnut: '#8A5A2B', sage: '#3F8A45', peach: '#CF6A35',
-  sky: '#2F72B8', butter: '#A88512', stone: '#7A7468', rose: '#C0524A', mint: '#2C9670',
-}
-
 interface Palette {
   ground: [string, string]
   slabTop: string
@@ -74,35 +68,40 @@ function mix(a: string, b: string, t: number): string {
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')
 }
 
+// Dark by default (Irvin: nyaman di mata, tidak menyilaukan): a charcoal-navy
+// building, the pods' colours as deep muted versions of themselves, smoky
+// glass, and the warmth left to the lamps, the sofa and the lit monitors.
+const DARK_BASE = '#1A1F2B'
+
 const DAY: Palette = {
-  ground: ['#F1EEE8', '#E4E0D8'],
-  slabTop: '#F8F7F3',
-  slabLeft: '#DAD5CB',
-  slabRight: '#C8C2B6',
-  wallFace: '#FBFAF6',
-  wallSide: '#ECE8DF',
-  wallCap: '#DDD7CC',
-  glass: 'rgba(255,255,255,0.42)',
-  pane: '#CFE2F0',
-  paneFrame: '#B9C6D0',
-  door: '#B98A5B',
-  tone: t => TONES[t],
+  ground: ['#12151C', '#191E28'],
+  slabTop: '#242B38',
+  slabLeft: '#1A1F29',
+  slabRight: '#141821',
+  wallFace: '#2A3240',
+  wallSide: '#232A36',
+  wallCap: '#3A4352',
+  glass: 'rgba(140,170,205,0.10)',
+  pane: '#3B5675',
+  paneFrame: '#4A5566',
+  door: '#6E5038',
+  tone: t => mix(TONES[t], DARK_BASE, 0.6),
 }
 
-// Dunder Mifflin: beige walls, worn blue-grey carpet, the pods' colours faded into it
+// Dunder Mifflin, after dark: brown-beige walls and a worn grey carpet
 const DM: Palette = {
-  ground: ['#E9E3D3', '#D9D1BE'],
-  slabTop: '#A9AFAE',
-  slabLeft: '#8C8A80',
-  slabRight: '#7A776D',
-  wallFace: '#E9DDBF',
-  wallSide: '#D8CAA6',
-  wallCap: '#C6B68F',
-  glass: 'rgba(250,244,226,0.38)',
-  pane: '#C9D7DC',
-  paneFrame: '#9F9A86',
-  door: '#8F6A45',
-  tone: t => mix(TONES[t], '#A7AAA2', 0.55),
+  ground: ['#17140F', '#1F1B15'],
+  slabTop: '#3A3D3F',
+  slabLeft: '#2C2E30',
+  slabRight: '#232527',
+  wallFace: '#4A4134',
+  wallSide: '#40382D',
+  wallCap: '#5B5040',
+  glass: 'rgba(230,214,180,0.08)',
+  pane: '#4E6470',
+  paneFrame: '#5F5646',
+  door: '#5E4630',
+  tone: t => mix(TONES[t], '#3A3D3F', 0.68),
 }
 
 /** The garland's colours per season (src/seasonNames.ts) */
@@ -194,7 +193,7 @@ function Sofa({ P, u0, v0, along }: { P: Projection; u0: number; v0: number; alo
 }
 
 function Shelf({ P, u0, v0, pal }: { P: Projection; u0: number; v0: number; pal: Palette }) {
-  const wood = { top: '#D8B48A', left: '#B98E62', right: '#A57B51' }
+  const wood = { top: '#7A5A3E', left: '#5E4430', right: '#4E3828' }
   const books = ['#E26D5C', '#4F86C6', '#F2C14E', '#3FA37A', '#7D8597']
   return (
     <g>
@@ -204,19 +203,6 @@ function Shelf({ P, u0, v0, pal }: { P: Projection; u0: number; v0: number; pal:
         return <rect key={`${row}-${i}`} x={p.x - 9} y={p.y - 18} width={9} height={18} fill={c} opacity={0.9} transform={`translate(${p.x} ${p.y}) skewY(26.57) translate(${-p.x} ${-p.y})`} />
       }))}
       <line x1={0} y1={0} x2={0} y2={0} stroke={pal.wallCap} />
-    </g>
-  )
-}
-
-function Stairs({ P, u0, v0 }: { P: Projection; u0: number; v0: number }) {
-  const step = { top: '#F2EFE9', left: '#D3CEC4', right: '#C2BCB1' }
-  return (
-    <g>
-      {Array.from({ length: 6 }, (_, i) => (
-        <IsoBox key={i} P={P} u0={u0 + i * 0.8} u1={u0 + 0.8 + i * 0.8} v0={v0} v1={v0 + 3.4} h={14 * (6 - i)} base={PLATFORM_H} {...step} />
-      ))}
-      {/* The handrail */}
-      <polyline points={pts([up(toStage(P, u0, v0 + 3.4), PLATFORM_H + 120), up(toStage(P, u0 + 4.8, v0 + 3.4), PLATFORM_H + 40)])} stroke="#8E8A82" strokeWidth={4} fill="none" strokeLinecap="round" />
     </g>
   )
 }
@@ -241,8 +227,8 @@ function GlassWalls({ P, cell, pal }: { P: Projection; cell: Cell; pal: Palette 
         const a0 = up(toStage(P, ua, va), PLATFORM_H), b0 = up(toStage(P, ub, vb), PLATFORM_H)
         return (
           <g key={i}>
-            <polygon points={pts([a0, b0, up(b0, GLASS_H), up(a0, GLASS_H)])} fill={pal.glass} stroke="rgba(150,170,185,0.65)" strokeWidth={1.5} />
-            <line x1={a0.x} y1={a0.y - GLASS_H} x2={b0.x} y2={b0.y - GLASS_H} stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" />
+            <polygon points={pts([a0, b0, up(b0, GLASS_H), up(a0, GLASS_H)])} fill={pal.glass} stroke="rgba(160,190,225,0.30)" strokeWidth={1.5} />
+            <line x1={a0.x} y1={a0.y - GLASS_H} x2={b0.x} y2={b0.y - GLASS_H} stroke="rgba(190,215,240,0.45)" strokeWidth={3} strokeLinecap="round" />
           </g>
         )
       })}
@@ -262,7 +248,7 @@ function Chip({ P, cell }: { P: Projection; cell: Cell }) {
   return (
     <g className="of-chip" data-zone={cell.zone.id}>
       <rect x={x} y={y} width={w} height={34} rx={17} className="of-chip-box" />
-      <circle cx={x + 19} cy={y + 17} r={6} fill={TONE_INK[cell.zone.tone]} />
+      <circle cx={x + 19} cy={y + 17} r={6} fill={TONES[cell.zone.tone]} />
       <text x={x + 32} y={y + 22.5} className="of-chip-text">{text}</text>
     </g>
   )
@@ -310,7 +296,7 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
 
   const { top, right, front, left, SLAB, cells, rooms, lounge, panesV, panesU, boardCell, tvCell, doorU } = statics
   const garland = season ? GARLAND[season] : undefined
-  const nightPane = mix(pal.pane, '#1C2A4A', 0.8)
+  const nightPane = mix(pal.pane, '#0B1222', 0.75)
 
   if (layer === 'labels') {
     // Why a layer of its own: the desks of the row in front rise over a pod's
@@ -344,7 +330,7 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
       </defs>
 
       <rect x={0} y={0} width={STAGE_W} height={STAGE_H} fill="url(#of-ground)" />
-      <rect x={0} y={0} width={STAGE_W} height={STAGE_H} className="of-night-ground" style={{ opacity: night * 0.88 }} />
+      <rect x={0} y={0} width={STAGE_W} height={STAGE_H} className="of-night-ground" style={{ opacity: night * 0.6 }} />
 
       {/* The header line, in the empty corner above the left-hand wall */}
       <g className="of-header">
@@ -395,14 +381,14 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
       {/* The task board's whiteboard in the manager's room (TaskBoard draws its notes on it) */}
       {boardCell && (
         <g className="of-board">
-          <WallPanelV P={P} v0={boardCell.v1 - 1.4} v1={boardCell.v0 + 1.4} z0={WALL_H - 128} z1={WALL_H - 18} fill="#9AA5AE" />
-          <WallPanelV P={P} v0={boardCell.v1 - 1.6} v1={boardCell.v0 + 1.6} z0={WALL_H - 124} z1={WALL_H - 22} fill="#FDFDFB" />
+          <WallPanelV P={P} v0={boardCell.v1 - 1.4} v1={boardCell.v0 + 1.4} z0={WALL_H - 128} z1={WALL_H - 18} fill="#5B6573" />
+          <WallPanelV P={P} v0={boardCell.v1 - 1.6} v1={boardCell.v0 + 1.6} z0={WALL_H - 124} z1={WALL_H - 22} fill="#A9B2BF" />
         </g>
       )}
       {/* The TV in the owner's room */}
       {tvCell && (
         <g className="of-tv">
-          <WallPanelV P={P} v0={tvCell.v0 + 5.2} v1={tvCell.v0 + 1.3} z0={56} z1={118} fill="#1F2630" />
+          <WallPanelV P={P} v0={tvCell.v0 + 5.2} v1={tvCell.v0 + 1.3} z0={56} z1={118} fill="#0E1218" stroke="#4A5566" />
           {(() => {
             // The chart: green and rising on the dashboard, blue while a deploy runs, falling red when it failed
             const rise = tv === 'failed' ? [104, 92, 84, 68] : [72, 92, 80, 104]
@@ -416,18 +402,23 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
       {lounge && (
         <g className="of-poster">
           <WallPanelV P={P} v0={lounge.v1 - 1.2} v1={lounge.v1 - 4} z0={50} z1={124} fill="#F08A3C" />
-          <WallPanelV P={P} v0={lounge.v1 - 1.6} v1={lounge.v1 - 3.6} z0={86} z1={112} fill="#FFF4E6" />
+          <WallPanelV P={P} v0={lounge.v1 - 1.6} v1={lounge.v1 - 3.6} z0={86} z1={112} fill="#2A3240" />
         </g>
       )}
 
       {/* Floors: the pods and rooms as raised pastel platforms, back to front */}
-      {cells.map(cell => (
+      {cells.map(cell => cell.kind === 'spare' ? (
+        // A free slot kept for the next team: only its outline on the floor
+        <g key={cell.zone.id} data-zone={cell.zone.id} className="of-zone of-spare">
+          <FloorRect P={P} u0={cell.u0} u1={cell.u1} v0={cell.v0} v1={cell.v1} z={0.5} fill="rgba(255,255,255,0.02)" stroke="rgba(170,185,210,0.28)" className="of-spare-outline" />
+        </g>
+      ) : (
         <g key={cell.zone.id} data-zone={cell.zone.id} className={`of-zone of-${cell.kind}`}>
           <IsoBox
             P={P} u0={cell.u0} u1={cell.u1} v0={cell.v0} v1={cell.v1} h={PLATFORM_H}
-            top={cell.kind === 'spare' ? pal.slabTop : pal.tone(cell.zone.tone)}
-            left={mix(cell.kind === 'spare' ? pal.slabTop : pal.tone(cell.zone.tone), '#000000', 0.12)}
-            right={mix(cell.kind === 'spare' ? pal.slabTop : pal.tone(cell.zone.tone), '#000000', 0.2)}
+            top={pal.tone(cell.zone.tone)}
+            left={mix(pal.tone(cell.zone.tone), '#000000', 0.22)}
+            right={mix(pal.tone(cell.zone.tone), '#000000', 0.36)}
           />
         </g>
       ))}
@@ -436,24 +427,23 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
         const props = cell.zone.props ?? []
         return (
           <g key={`p-${cell.zone.id}`}>
-            {props.includes('rug') && <Rug P={P} cell={cell} color={cell.zone.tone === 'walnut' ? '#C98F6B' : '#F7EBD8'} />}
+            {props.includes('rug') && <Rug P={P} cell={cell} color={cell.zone.tone === 'walnut' ? '#6B4A38' : '#3A3329'} />}
             {props.includes('sofa') && (
               <g>
                 <Sofa P={P} u0={cell.u0 + 0.4} v0={cell.v1 - 9.4} along="v" />
-                <IsoBox P={P} u0={cell.u0 + 4.6} u1={cell.u0 + 6.6} v0={cell.v1 - 8.6} v1={cell.v1 - 6.2} h={12} base={PLATFORM_H} top="#FFFFFF" left="#D9D4CB" right="#C9C3B8" />
+                <IsoBox P={P} u0={cell.u0 + 4.6} u1={cell.u0 + 6.6} v0={cell.v1 - 8.6} v1={cell.v1 - 6.2} h={12} base={PLATFORM_H} top="#3A4352" left="#2B3240" right="#222833" />
                 <Sofa P={P} u0={cell.u0 + 4.0} v0={cell.v1 - 4.2} along="u" />
               </g>
             )}
             {props.includes('shelf') && <Shelf P={P} u0={cell.u0 + 0.2} v0={cell.kind === 'spare' ? cell.v1 - 4.2 : cell.v0 + 0.6} pal={pal} />}
-            {props.includes('stairs') && <Stairs P={P} u0={cell.u0 + 2.2} v0={cell.v0 + 1.0} />}
           </g>
         )
       })}
       {rooms.map(cell => <GlassWalls key={`g-${cell.zone.id}`} P={P} cell={cell} pal={pal} />)}
 
       {/* Night: the plan dims, the windows go dark, and lamps light each zone */}
-      <polygon points={pts([up(left, WALL_H + 8), up(top, WALL_H + 8), up(right, WALL_H + 8), right, up(right, -SLAB), up(front, -SLAB), up(left, -SLAB)])} className="of-night" style={{ opacity: night * 0.42 }} />
-      <g style={{ opacity: night }} className="of-lamps">
+      <polygon points={pts([up(left, WALL_H + 8), up(top, WALL_H + 8), up(right, WALL_H + 8), right, up(right, -SLAB), up(front, -SLAB), up(left, -SLAB)])} className="of-night" style={{ opacity: night * 0.38 }} />
+      <g style={{ opacity: 0.45 + 0.55 * night }} className="of-lamps">
         {cells.filter(c => c.kind !== 'spare').map(c => {
           const m = toStage(P, (c.u0 + c.u1) / 2, (c.v0 + c.v1) / 2)
           return <ellipse key={c.zone.id} cx={m.x} cy={m.y} rx={210} ry={105} fill="url(#of-lamp)" />

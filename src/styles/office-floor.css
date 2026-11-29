@@ -12,30 +12,30 @@
 .office-floor.office-floor-labels { z-index: 100; }
 
 .office-floor .of-night,
-.office-floor .of-night-ground { fill: #0E1630; transition: opacity 1.2s ease; }
+.office-floor .of-night-ground { fill: #05070C; transition: opacity 1.2s ease; }
 .office-floor .of-lamps { transition: opacity 1.2s ease; mix-blend-mode: screen; }
 
 .office-floor .of-title {
   font: 800 44px/1 'Inter', 'Segoe UI', system-ui, sans-serif;
   letter-spacing: 0.22em;
-  fill: #1E2430;
+  fill: #E8ECF4;
 }
 .office-floor .of-subtitle {
   font: 600 19px/1 'Inter', 'Segoe UI', system-ui, sans-serif;
   letter-spacing: 0.24em;
-  fill: #4F545C; /* 6.5:1 on the day ground, 5.8:1 on Dunder Mifflin's */
+  fill: #9AA3B5; /* about 7:1 on the dark ground */
 }
 
 .office-floor .of-chip-box {
-  fill: #FFFFFF;
-  stroke: rgba(30, 36, 48, 0.10);
+  fill: #161B25;
+  stroke: rgba(200, 215, 240, 0.22);
   stroke-width: 1.5;
-  filter: drop-shadow(0 3px 4px rgba(30, 36, 48, 0.16));
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
 }
 .office-floor .of-chip-text {
   font: 700 17px/1 'Inter', 'Segoe UI', system-ui, sans-serif;
   letter-spacing: 0.16em;
-  fill: #1E2430;
+  fill: #EEF1F6;
 }
 
 /* The pixel sprites stand on the plan a little smaller than in the painted
@@ -48,6 +48,6 @@
   transform-origin: 0 0;
 }
 
-/* Night: the header stays legible on the dark ground (6.8:1) */
-.office-floor.is-night .of-title { fill: #E8ECF4; }
-.office-floor.is-night .of-subtitle { fill: #9AA3B5; }
+/* Night: the header dims with the room (still about 6:1) */
+.office-floor.is-night .of-title { fill: #C9D0DC; }
+.office-floor.is-night .of-subtitle { fill: #8A93A6; }
