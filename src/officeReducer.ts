@@ -920,7 +920,7 @@ function sessionView(state: OfficeState, sessionId: string): MainView | undefine
 }
 
 function viewOf(a: Agent, at: number): MainView {
-  return { mainState: a.mainState, needsYou: a.needsYou, waitingOn: a.waitingOn, statusText: a.statusText, lastFailed: a.lastFailed, at }
+  return { mainState: a.mainState, needsYou: a.needsYou, waitingOn: a.waitingOn, statusText: a.statusText, lastFailed: a.lastFailed, project: a.project, at }
 }
 
 /** What a shared Claude shows: the session that needs you most, the latest one on a tie */
@@ -933,7 +933,7 @@ function topSession(mains: Record<string, MainView>): [string, MainView] {
 /** Redraw a shared Claude from its sessions (after one changed, joined or left) */
 function showTop(state: OfficeState, id: string, mains: Record<string, MainView>, env: OfficeEnv, since?: number): OfficeState {
   const [sid, top] = topSession(mains)
-  const cur = { ...state, agents: state.agents.map(a => (a.id === id ? { ...a, mains, sessionId: sid } : a)) }
+  const cur = { ...state, agents: state.agents.map(a => (a.id === id ? { ...a, mains, sessionId: sid, project: top.project ?? a.project } : a)) }
   return applyMain(cur, id, { mainState: top.mainState ?? null, needsYou: top.needsYou, waitingOn: top.waitingOn, statusText: top.statusText, lastFailed: top.lastFailed, since }, env)
 }
 
@@ -951,9 +951,23 @@ function applySession(state: OfficeState, sessionId: string, patch: MainPatch, e
     waitingOn: mainState === 'waiting' || keep ? (patch.waitingOn ?? prev.waitingOn) : undefined,
     statusText: patch.statusText ?? prev.statusText,
     lastFailed: patch.lastFailed ?? prev.lastFailed,
+    project: prev.project,
     at: env.now,
   }
   return showTop(state, agent.id, { ...agent.mains, [sessionId]: view }, env, patch.since)
+}
+
+/**
+ * A session's project is known anew (a resume, a reload, a cd): a shared
+ * character keeps it on that session's entry and wears it only while that
+ * session is the one it shows (showTop puts it on when it is).
+ */
+function setSessionProject(state: OfficeState, sessionId: string, project: string | undefined): OfficeState {
+  const agent = findMain(state, sessionId)
+  if (!agent || !project) return state
+  const mains = agent.mains && { ...agent.mains, [sessionId]: { ...(agent.mains[sessionId] ?? { at: 0 }), project } }
+  const shown = !mains || agent.sessionId === sessionId
+  return { ...state, agents: state.agents.map(a => (a.id === agent.id ? { ...a, ...(mains ? { mains } : {}), ...(shown ? { project } : {}) } : a)) }
 }
 
 /** A session leaves a shared Claude (true), or the Claude is its own (false: the caller walks it out) */
@@ -1082,7 +1096,7 @@ function ensureClaude(state: OfficeState, sessionId: string, info: SessionFields
   const mate = state.agents.find(a => isMainAgent(a) && a.state !== 'completed'
     && (a.id === id || (!!project && a.project === project) || (!!member && a.staffType === member.agentType)))
   if (mate) {
-    const mains = { ...(mate.mains ?? { [mate.sessionId ?? sessionId]: viewOf(mate, env.now) }), [sessionId]: { at: env.now } }
+    const mains = { ...(mate.mains ?? { [mate.sessionId ?? sessionId]: viewOf(mate, env.now) }), [sessionId]: { at: env.now, project } }
     let joined = showTop(state, mate.id, mains, env)
     if (info.main) joined = applySession(joined, sessionId, fromServerMain(info.main), env)
     return { state: joined, effects: [], created: false }
@@ -1489,7 +1503,8 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
           if (!r.created) {
             const id = claudeIdFor(cur, s.id)
             if (s.main) cur = applySession(cur, s.id, fromServerMain(s.main), env)
-            cur = { ...cur, agents: cur.agents.map(a => (a.id === id ? { ...a, project: s.project ?? a.project, model: s.model ?? a.model } : a)) }
+            cur = setSessionProject(cur, s.id, s.project)
+            cur = { ...cur, agents: cur.agents.map(a => (a.id === id ? { ...a, model: s.model ?? a.model } : a)) }
           }
         }
       }
@@ -1655,8 +1670,8 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
       let cur = r.state
       const id = claudeIdFor(cur, sid)
       if (action.main) cur = applySession(cur, sid, fromServerMain(action.main), env)
-      const project = action.project ?? projectFromCwd(action.cwd)
-      cur = { ...cur, agents: cur.agents.map(a => (a.id === id ? { ...a, project: project ?? a.project, model: action.model ?? a.model } : a)) }
+      cur = setSessionProject(cur, sid, action.project ?? projectFromCwd(action.cwd))
+      cur = { ...cur, agents: cur.agents.map(a => (a.id === id ? { ...a, model: action.model ?? a.model } : a)) }
       return { state: cur, effects: r.effects }
     }
 
@@ -1889,9 +1904,10 @@ function reduceEvent(state: OfficeState, action: OfficeAction, env: OfficeEnv): 
       const project = projectFromCwd(action.cwd) ?? action.project
       if (!project) return none
       const ensured = ensureClaude(state, sid, { project, cwd: action.cwd }, env)
-      const cur = ensured.state
+      const cur = setSessionProject(ensured.state, sid, project)
       return {
-        state: { ...cur, agents: cur.agents.map(a => (a.sessionId === sid && a.state !== 'completed' ? { ...a, project } : a)) },
+        // Its workers follow; its Claude (maybe shared with other sessions) through setSessionProject
+        state: { ...cur, agents: cur.agents.map(a => (a.sessionId === sid && a.state !== 'completed' && !isMainAgent(a) ? { ...a, project } : a)) },
         effects: ensured.effects,
       }
     }

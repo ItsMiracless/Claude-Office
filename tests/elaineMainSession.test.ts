@@ -392,6 +392,47 @@ describe('an exact project wins over "*"', () => {
   })
 })
 
+describe('one Elaine for many projects: her project tag follows the session she shows', () => {
+  it('needs-you on the first of two sessions tags her with that session\'s project, not the last one to start', () => {
+    const { state } = run(office(), [
+      { type: 'session_started', ...OTHER },
+      { type: 'session_started', ...WS },
+      { type: 'session_needs_you', ...OTHER, kind: 'permission', toolName: 'Bash', summary: 'ls' },
+    ], T0 + 1000)
+    expect(elaine(state)).toMatchObject({ sessionId: 'ain-1', project: 'ain-management' })
+  })
+
+  it('a resume, a reload or a cd of a session she does not show leaves her tag alone, and comes back with that session', () => {
+    let { state } = run(office(), [
+      { type: 'session_started', ...OTHER },
+      { type: 'session_started', ...WS },
+      { type: 'agent_working', ...OTHER, status: 'Bash' },
+    ])
+    expect(elaine(state)).toMatchObject({ sessionId: 'ain-1', project: 'ain-management' })
+    state = run(state, [
+      { type: 'session_started', ...WS },
+      { type: 'snapshot', activeAgents: [], sessions: [{ id: 'ain-1', project: 'ain-management', state: 'active' }, { id: 'ws-1', project: 'claude-workspace', state: 'active' }] } as never,
+      { type: 'session_cwd', sessionId: 'ws-1', cwd: '/tmp/claude-0/x/scratchpad' },
+    ]).state
+    expect(elaine(state)).toMatchObject({ sessionId: 'ain-1', project: 'ain-management' })
+    state = run(state, [
+      { type: 'session_turn_end', ...OTHER, text: '', backgroundTasks: [] },
+      { type: 'agent_working', sessionId: 'ws-1', status: 'Read x' },
+    ], T0 + 2000).state
+    expect(elaine(state)).toMatchObject({ sessionId: 'ws-1', project: 'scratchpad' })
+  })
+
+  it('the pill tooltip lists each session with its own state in the office', () => {
+    const { state } = run(office(), [
+      { type: 'session_started', ...OTHER },
+      { type: 'session_started', ...WS },
+      { type: 'session_needs_you', ...OTHER, kind: 'permission', toolName: 'Bash', summary: 'ls' },
+    ])
+    const html = strip([{ id: 'ain-1', project: 'ain-management', state: 'active' }, { id: 'ws-1', project: 'claude-workspace', state: 'active' }], state.agents)
+    expect(html).toContain('ain-management — needs-you')
+  })
+})
+
 describe('sessions the office first hears of mid-flight', () => {
   it('a reload (snapshot) with live sessions in several folders seats one Elaine for all of them', () => {
     const { state } = run(office(), [{
