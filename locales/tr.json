@@ -193,8 +193,6 @@
       }
     },
     "needsYou": {
-      "permission": "✋ seni bekliyor: {what}",
-      "permissionBare": "✋ seni bekliyor — izin",
       "input": "✋ girdi bekliyor: {what}",
       "inputBare": "✋ girdi bekliyor",
       "idle": "💤 boşta bekliyor",
@@ -280,16 +278,9 @@
       "tip": {
         "tool": "araç: {tool}",
         "project": "proje: {project}",
-        "cwd": "cwd: {cwd}",
         "model": "model: {model}",
-        "started": "başlangıç: {source}",
-        "registry": "claude: {status} (kayıt)",
-        "claude": "claude: {state}",
-        "pid": "pid {pid}",
         "workers": "çalışanlar: {count} ({working} çalışıyor)",
-        "ended": "bitti",
-        "endedReason": "bitti ({reason})",
-        "session": "oturum {id}"
+        "ended": "bitti"
       }
     },
     "today": {

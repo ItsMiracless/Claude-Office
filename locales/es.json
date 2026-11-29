@@ -195,8 +195,6 @@
       }
     },
     "needsYou": {
-      "permission": "✋ te necesita: {what}",
-      "permissionBare": "✋ te necesita: permiso",
       "input": "✋ necesita tu respuesta: {what}",
       "inputBare": "✋ necesita tu respuesta",
       "idle": "💤 prompt inactivo",
@@ -282,16 +280,9 @@
       "tip": {
         "tool": "herramienta: {tool}",
         "project": "proyecto: {project}",
-        "cwd": "cwd: {cwd}",
         "model": "modelo: {model}",
-        "started": "inicio: {source}",
-        "registry": "claude: {status} (registro)",
-        "claude": "claude: {state}",
-        "pid": "pid {pid}",
         "workers": "trabajadores: {count} ({working} trabajando)",
-        "ended": "terminada",
-        "endedReason": "terminada ({reason})",
-        "session": "sesión {id}"
+        "ended": "terminada"
       }
     },
     "today": {

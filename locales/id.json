@@ -195,8 +195,15 @@
       }
     },
     "needsYou": {
-      "permission": "✋ butuh kamu: {what}",
-      "permissionBare": "✋ butuh kamu — izin",
+      "asking": "✋ minta izin {ask}: {what}",
+      "askingBare": "✋ minta izin {ask}",
+      "ask": {
+        "run": "menjalankan perintah",
+        "write": "menulis file",
+        "edit": "mengubah file",
+        "fetch": "membuka halaman web",
+        "tool": "memakai alat"
+      },
       "input": "✋ butuh input: {what}",
       "inputBare": "✋ butuh input",
       "idle": "💤 prompt menganggur",
@@ -282,16 +289,9 @@
       "tip": {
         "tool": "tool: {tool}",
         "project": "proyek: {project}",
-        "cwd": "cwd: {cwd}",
         "model": "model: {model}",
-        "started": "dimulai: {source}",
-        "registry": "claude: {status} (registry)",
-        "claude": "claude: {state}",
-        "pid": "pid {pid}",
         "workers": "pekerja: {count} ({working} bekerja)",
-        "ended": "selesai",
-        "endedReason": "selesai ({reason})",
-        "session": "sesi {id}"
+        "ended": "selesai"
       }
     },
     "today": {
@@ -396,6 +396,7 @@
       "clockedIn": "sudah masuk",
       "clockedInMsg": "🤖 sudah masuk",
       "clockedInProject": "🤖 sudah masuk · {project}",
+      "bossClockedIn": "👑 masuk kantor",
       "clockedOut": "sudah pulang",
       "clockedOutMsg": "👋 sudah pulang",
       "clockedOutAway": "pulang selagi kita tidak ada",
@@ -746,6 +747,7 @@
         "nothing": "belum ada tugas",
         "project": "Project",
         "recent": "Riwayat singkat",
+        "jobWork": "tugas bagian {job}",
         "technical": "detail teknis",
         "working": "Sedang bekerja",
         "waiting": "Menunggu",

@@ -620,6 +620,8 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
   if (announce) {
     effects.push({ kind: 'msg', sender: staff.name, role: staff.role, color: cfgFor(staff.role).color, text: taskAnnouncement(task, staff.name) })
   }
+  // The task in words: never its raw text, which carries backticks and agent ids
+  const called = taskLine(task, staff.name)
   let agent: Agent = {
     ...staff,
     id,
@@ -631,7 +633,7 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
     visitSpotId: undefined,
     effectKind: undefined,
     lastFailed: undefined,
-    statusText: raw.statusText ?? (task ? t('ui.staff.calledIn', { task: summarise(task) ?? task }) : spawnMessage()),
+    statusText: raw.statusText ?? (called ? t('ui.staff.calledIn', { task: called }) : spawnMessage()),
   }
   let meta: AgentMeta = newMeta(env.now)
   let lobby = state.lobby

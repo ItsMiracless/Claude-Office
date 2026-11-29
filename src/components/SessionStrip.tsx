@@ -29,7 +29,7 @@ import { claudeSessions, isMainAgent, mainTone, mainPillText, shortModel, projec
 import { clientLabel } from '../tools'
 import { t, useT } from '../i18n'
 import { staffForProject } from '../residentStaff'
-import { workLine } from '../humanize'
+import { workLine, cardStatus, cardStatusLabel } from '../humanize'
 
 // Main-thread activity counts as "busy" for this long after the last tool call
 // (only used while no main record has arrived — an old server)
@@ -102,28 +102,28 @@ export function pillGroups(sessions: readonly SessionInfo[], stateOf: (s: Sessio
   return groups.map(g => (g.length > 1 ? [...g].sort((a, b) => rank(b) - rank(a)) : g))
 }
 
-/** @param stateOf each session's own main state (the office's per-session view, else the server's) */
+/**
+ * The pill's hover text, for people: which project, which tool, the status in
+ * words and how many workers. No folder, model, process or session id.
+ * @param stateOf each session's own main state (the office's per-session view, else the server's)
+ */
 export function pillTooltip(session: SessionInfo, claude: Agent | undefined, workerCount: number, workingCount: number, group: readonly SessionInfo[] = [], stateOf: (s: SessionInfo) => string | undefined = s => s.main?.state): string {
   const mainState = claude?.mainState ?? session.main?.state
   const unhooked = session.hooked === false
+  const status = (state: string | undefined) => cardStatusLabel(cardStatus('main', state))
   const lines = [
     unhooked ? notHookedHint() : null,
     pillLabel(session),
     // A pill named after the staff member playing it still says which project(s) it stands for
-    ...(leadOf(session) ? (group.length > 1 ? group : [session]).map(s => t('ui.sessions.tip.project', { project: sessionLine(s) }) + (group.length > 1 && stateOf(s) ? ` — ${stateOf(s)}` : '')) : []),
+    ...(leadOf(session) ? (group.length > 1 ? group : [session]).map(s => t('ui.sessions.tip.project', { project: sessionLine(s) }) + (group.length > 1 && stateOf(s) ? ` — ${status(stateOf(s))}` : '')) : []),
     clientLabel(session.id, session.client) ? t('ui.sessions.tip.tool', { tool: clientLabel(session.id, session.client) ?? '' }) : null,
     session.title && session.project && !leadOf(session) ? t('ui.sessions.tip.project', { project: session.project }) : null,
     unhooked && session.registry?.name && session.project && session.registry.name !== session.project ? t('ui.sessions.tip.project', { project: session.project }) : null,
-    session.cwd ? t('ui.sessions.tip.cwd', { cwd: session.cwd }) : null,
-    session.model || claude?.model ? t('ui.sessions.tip.model', { model: session.model ?? claude?.model ?? '' }) : null,
-    session.source ? t('ui.sessions.tip.started', { source: session.source }) : null,
-    unhooked
-      ? (session.registry?.status ? t('ui.sessions.tip.registry', { status: session.registry.status }) : null)
-      : mainState ? t('ui.sessions.tip.claude', { state: mainState }) + (claude?.statusText ? ` — ${claude.statusText}` : '') : session.lastStatus ? t('ui.sessions.tip.claude', { state: workLine({ status: session.lastStatus }) }) : null,
-    session.registry ? t('ui.sessions.tip.pid', { pid: session.registry.pid }) + (session.registry.version ? ` · Claude Code ${session.registry.version}` : '') : null,
+    unhooked ? null
+      : mainState ? status(mainState) + (claude?.statusText ? ` — ${claude.statusText}` : '')
+      : session.lastStatus ? workLine({ status: session.lastStatus }) : null,
     unhooked ? null : t('ui.sessions.tip.workers', { count: workerCount, working: workingCount }),
-    session.state === 'ended' ? (session.reason ? t('ui.sessions.tip.endedReason', { reason: session.reason }) : t('ui.sessions.tip.ended')) : null,
-    t('ui.sessions.tip.session', { id: session.id }),
+    session.state === 'ended' ? t('ui.sessions.tip.ended') : null,
   ]
   return lines.filter(Boolean).join('\n')
 }

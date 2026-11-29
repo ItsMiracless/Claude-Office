@@ -7,6 +7,8 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import AgentCard from '../src/components/AgentCard'
+import { pillTooltip } from '../src/components/SessionStrip'
+import { mainId } from '../src/mainState'
 import { applyLanguage } from '../src/i18n'
 import { TECH_TEXT } from '../shared/activity.js'
 import { cardStatus, recentLines } from '../src/humanize'
@@ -63,5 +65,28 @@ describe('the inspector card in words', () => {
       { at: 4, kind: 'tool' as const, tool: 'Read', text: 'reading b.ts' },
     ]
     expect(recentLines(rows)).toEqual(['sedang membaca file', 'sedang mengirim perubahan ke GitHub', 'sedang memeriksa riwayat perubahan'])
+  })
+
+  it("a report kept as the session's last prompt is not what it is on", () => {
+    const elaine = { ...dion, id: mainId('s1'), sessionId: 's1', name: 'Elaine', staffType: 'elaine', mainState: 'working', statusText: 'sedang membaca file' } as Agent
+    const session = { id: 's1', project: 'claude-workspace', state: 'active', main: { state: 'working', lastPrompt: '<child-session-event session="session_01BxMFE8">failed</child-session-event>' } }
+    const html = renderToStaticMarkup(React.createElement(AgentCard, { agentId: elaine.id, agent: elaine, sessions: [session as never], onClose: () => {} }))
+    const shown = html.split('<details')[0]
+    expect(shown).not.toContain('child-session-event')
+    expect(shown).toContain('sedang membaca file')
+  })
+})
+
+describe('the session pill hover text in words', () => {
+  it('project, status and workers; no folder, model, process or session id', () => {
+    const session = {
+      id: '11111111-2222-3333-4444-555555555555', project: 'claude-workspace', cwd: '/home/user/claude-workspace', model: 'claude-opus-5-5',
+      source: 'startup', state: 'active', registry: { pid: 4242, status: 'busy' },
+    }
+    const claude = { ...dion, mainState: 'needs-you', statusText: '✋ minta izin menjalankan perintah: rm -rf /home/user/data' } as Agent
+    const tip = pillTooltip(session as never, claude, 2, 1)
+    expect(tip).toContain('claude-workspace')
+    expect(tip).toContain('Butuh izin')
+    for (const word of ['/home/user/claude-workspace', 'opus', '11111111', 'pid', 'startup', 'needs-you']) expect(tip).not.toContain(word)
   })
 })

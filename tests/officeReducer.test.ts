@@ -751,7 +751,7 @@ describe('one Claude per session', () => {
     const c2 = agent(state, mainId('s2'))!
     expect(c2.mainState).toBe('needs-you')
     expect(c2.needsYou).toEqual({ kind: 'permission', toolName: 'Write', summary: 'src/a.ts', since: T0 - 5000 })
-    expect(c2.statusText).toBe('✋ needs you: Write · src/a.ts')
+    expect(c2.statusText).toBe('✋ asks to write a file: src/a.ts')
     expect(titles(effects)).toEqual(['✋ '])
     const c3 = agent(state, mainId('s3'))!
     expect(c3.mainState).toBe('idle')
@@ -1017,7 +1017,7 @@ describe("a Claude's status line survives its walks", () => {
     ])
     const raised = claudeOf(settle(s2).state, 's1')!
     expect(raised.mainState).toBe('needs-you')
-    expect(raised.statusText).toBe('✋ needs you: Bash · rm -rf build')
+    expect(raised.statusText).toBe('✋ asks to run a command: rm -rf build')
   })
 
   it('a Claude back from a fire drill keeps its own line, and one a prompt reached at the drill shows that prompt', () => {
@@ -1052,7 +1052,7 @@ describe("a Claude's status line survives its walks", () => {
     expect(c.assignedSpotId).toBeDefined()
     expect(c.state).toBe('idle')
     expect(c.mainState).toBe('needs-you')
-    expect(c.statusText).toBe('✋ needs you: Bash · npm test')
+    expect(c.statusText).toBe('✋ asks to run a command: npm test')
   })
 })
 
@@ -1280,8 +1280,8 @@ describe('session_needs_you (F02)', () => {
     expect(c.mainState).toBe('needs-you')
     expect(c.state).toBe('idle')                               // not typing while blocked on you
     expect(c.needsYou).toEqual({ kind: 'permission', toolName: 'Bash', summary: 'rm -rf dist', message: 'Claude needs your permission', since: T0 + 100 })
-    expect(c.statusText).toBe('✋ needs you: Bash · rm -rf dist')
-    expect(texts(effects)).toEqual(['✋ needs you: Bash · rm -rf dist'])
+    expect(c.statusText).toBe('✋ asks to run a command: rm -rf dist')
+    expect(texts(effects)).toEqual(['✋ asks to run a command: rm -rf dist'])
     expect(sfx(effects)).toEqual(['needsYou'])
     expect(titles(effects)).toEqual(['✋ '])
 
@@ -1376,7 +1376,7 @@ describe('session_needs_you (F02)', () => {
       return { type: 'session_needs_you', ...S1, kind: 'permission', toolName: 'Bash', summary: 'npm test', needsYou, main: { state: 'needs-you', since, needsYou } }
     }
     const { state: first, effects: e1 } = reduceOffice(sessionOffice(), wait(T0), env())
-    expect(texts(e1)).toEqual(['✋ needs you: Bash · npm test'])
+    expect(texts(e1)).toEqual(['✋ asks to run a command: npm test'])
     expect(sfx(e1)).toEqual(['needsYou'])
 
     // The same broadcast delivered again: nothing new
@@ -1385,7 +1385,7 @@ describe('session_needs_you (F02)', () => {
     // A worker asks for the same command again 11 s later (the first was approved in the
     // terminal, which lowers no hand for a subagent): the server parked a new wait
     const { state: second, effects: e2 } = reduceOffice(first, wait(T0 + 11_000), env({ now: T0 + 11_000 }))
-    expect(texts(e2)).toEqual(['✋ needs you: Bash · npm test'])
+    expect(texts(e2)).toEqual(['✋ asks to run a command: npm test'])
     expect(sfx(e2)).toEqual(['needsYou'])
     expect(titles(e2)).toEqual([])                             // the prefix is already up
     expect(claudeOf(second, 's1')!.needsYou!.since).toBe(T0 + 11_000)

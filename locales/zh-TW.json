@@ -190,8 +190,6 @@
       }
     },
     "needsYou": {
-      "permission": "✋ 需要你：{what}",
-      "permissionBare": "✋ 需要你 — 權限",
       "input": "✋ 需要輸入：{what}",
       "inputBare": "✋ 需要輸入",
       "idle": "💤 閒置提示",
@@ -272,16 +270,9 @@
       "tip": {
         "tool": "工具：{tool}",
         "project": "專案：{project}",
-        "cwd": "工作目錄：{cwd}",
         "model": "模型：{model}",
-        "started": "啟動方式：{source}",
-        "registry": "claude：{status}（登錄表）",
-        "claude": "claude：{state}",
-        "pid": "pid {pid}",
         "workers": "員工：{count}（{working} 名工作中）",
-        "ended": "已結束",
-        "endedReason": "已結束（{reason}）",
-        "session": "session {id}"
+        "ended": "已結束"
       }
     },
     "today": {

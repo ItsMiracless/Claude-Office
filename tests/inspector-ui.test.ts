@@ -45,7 +45,7 @@ describe('state labels', () => {
     expect(mainStateLabel({ state: 'waiting', waitingOn: 2 })).toBe('waiting on 2 workers')
     expect(mainStateLabel({ state: 'waiting', waitingOn: 1 })).toBe('waiting on 1 worker')
     expect(mainStateLabel({ state: 'idle' })).toBe('idle')
-    expect(mainStateLabel({ state: 'needs-you', needsYou: { kind: 'permission', toolName: 'Bash', summary: 'npm test' } })).toBe('needs you: Bash · npm test')
+    expect(mainStateLabel({ state: 'needs-you', needsYou: { kind: 'permission', toolName: 'Bash', summary: 'npm test' } })).toBe('asks to run a command: npm test')
     expect(mainStateLabel({ state: 'error', error: { error: 'rate_limit', detail: 'slow down' } })).toBe('API error: rate_limit — slow down')
     expect(mainStateLabel({ state: 'compacting' })).toBe('compacting')
     expect(mainStateLabel(undefined)).toBe('not heard from yet')

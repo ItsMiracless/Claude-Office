@@ -192,8 +192,15 @@
       }
     },
     "needsYou": {
-      "permission": "✋ needs you: {what}",
-      "permissionBare": "✋ needs you — permission",
+      "asking": "✋ asks to {ask}: {what}",
+      "askingBare": "✋ asks to {ask}",
+      "ask": {
+        "run": "run a command",
+        "write": "write a file",
+        "edit": "edit a file",
+        "fetch": "open a web page",
+        "tool": "use a tool"
+      },
       "input": "✋ needs input: {what}",
       "inputBare": "✋ needs input",
       "idle": "💤 idle prompt",
@@ -279,16 +286,9 @@
       "tip": {
         "tool": "tool: {tool}",
         "project": "project: {project}",
-        "cwd": "cwd: {cwd}",
         "model": "model: {model}",
-        "started": "started: {source}",
-        "registry": "claude: {status} (registry)",
-        "claude": "claude: {state}",
-        "pid": "pid {pid}",
         "workers": "workers: {count} ({working} working)",
-        "ended": "ended",
-        "endedReason": "ended ({reason})",
-        "session": "session {id}"
+        "ended": "ended"
       }
     },
     "today": {
@@ -394,6 +394,7 @@
       "clockedIn": "clocked in",
       "clockedInMsg": "🤖 clocked in",
       "clockedInProject": "🤖 clocked in · {project}",
+      "bossClockedIn": "👑 clocked in",
       "clockedOut": "clocked out",
       "clockedOutMsg": "👋 clocked out",
       "clockedOutAway": "clocked out while we were away",
@@ -744,6 +745,7 @@
         "nothing": "no task yet",
         "project": "Project",
         "recent": "Recent",
+        "jobWork": "{job} work",
         "technical": "technical details",
         "working": "Working",
         "waiting": "Waiting",

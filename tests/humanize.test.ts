@@ -122,6 +122,13 @@ describe('context: whose work, for what, handed to whom', () => {
 
   it('topicOf drops the name, code and ids', () => {
     expect(topicOf('Dion: deploy `deploy/x` sha 9cbfb4b1e2 ke server', 'Dion')).toBe('deploy ke server')
+    // Sasha's sweep: an IP and the empty brackets it leaves, a dotfile, a command, a broken sentence
+    expect(topicOf('Dion: deploy hotfix ainmanagement.id ke VPS 203.0.113.5 (`pm2 restart`)', 'Dion')).toBe('deploy hotfix ainmanagement.id ke VPS')
+    expect(topicOf('cek variabel di .env.local')).toBe('cek variabel')
+    expect(topicOf('jalankan npm test untuk PWA')).toBe('jalankan untuk PWA')
+    expect(topicOf('Explore the codebase for `x` in `src/` and `y`')).toBe('')
+    expect(topicOf('Polish denah kantor (agent-ac907c2a646caa08d)')).toBe('Polish denah kantor')
+    expect(topicOf('Search for the bug in login')).toBe('Search for the bug in login')
     expect(verdictOf('putusan LOLOS')).toBe('pass')
     expect(verdictOf('KEMBALIKAN')).toBe('returned')
     expect(verdictOf('ok')).toBeUndefined()
@@ -131,15 +138,45 @@ describe('context: whose work, for what, handed to whom', () => {
 describe('prompts that are not the boss', () => {
   const report = '<agent-message from="aecff43ffb1ad6c89"> [Subagent hand-back] The text below is Sasha\'s report'
   it('are recognised', () => {
-    for (const s of [report, '<system-reminder>x', '<task-notification>', '[Subagent hand-back] x', '<command-name>/x', '[SYSTEM NOTIFICATION] x', '<local-command-stdout>'])
-      expect(isMachinePrompt(s), s).toBe(true)
-    expect(isMachinePrompt('Sprite messagenya mohon direvisi')).toBe(false)
+    for (const s of [
+      report,
+      '<system-reminder>\nx\n</system-reminder>',
+      '<task-notification>\n<task-id>b1</task-id>\n</task-notification>',
+      '[Subagent hand-back] x',
+      '<command-name>/x</command-name>',
+      '[SYSTEM NOTIFICATION] x',
+      '<local-command-stdout></local-command-stdout>',
+      // Sasha's sweep: a neutralised envelope, a webhook, a wake-up, a child session's event
+      '<\\agent-message from="a7c3e9f1b2d4">neutralized report /home/user/a.ts</agent-message>',
+      '<webhook-payload>{"event":"republished","url":"https://claude.ai/artifact/abc123"}</webhook-payload>',
+      '<webhook-payload>{"event":"republished"}',
+      '<wake reason="external-event"><event source="github" pr="11">x</event></wake>',
+      '<child-session-event session="session_01BxMFE8">failed</child-session-event>',
+      // ... with whitespace or a zero-width character in front
+      '  \n<system-reminder>x</system-reminder>',
+      '\u200b<wake reason="x">',
+      '\ufeff<child-session-event session="s">failed</child-session-event>',
+      // any lower-case tag with attributes or its own closing tag
+      '<new-envelope kind="x">body',
+      '<new-envelope>body</new-envelope>',
+    ]) expect(isMachinePrompt(s), s).toBe(true)
     expect(promptAgentId(report)).toBe('aecff43ffb1ad6c89')
+    expect(promptAgentId('<\\agent-message from="a7c3e9f1b2d4">x</agent-message>')).toBe('a7c3e9f1b2d4')
+  })
+
+  it("the boss's own words about those tags stay his", () => {
+    for (const s of [
+      'Sprite messagenya mohon direvisi',
+      '<system-reminder> muncul di chat, kenapa?',
+      '<agent-message> itu apa',
+      '<wake> itu apa?',
+      'kenapa ada <agent-message from="x"> di chat',
+    ]) expect(isMachinePrompt(s), s).toBe(false)
   })
 
   it('become a short note with the sender\'s name', () => {
     expect(reportNote(report, ['Sasha', 'Adel'])).toBe('📬 Laporan dari Sasha diterima')
-    expect(reportNote('<task-notification>', [])).toBe('📬 Laporan dari tim diterima')
+    expect(reportNote('<task-notification><task-id>b1</task-id></task-notification>', [])).toBe('📬 Laporan dari tim diterima')
   })
 })
 

@@ -687,12 +687,12 @@ const App: React.FC = () => {
     if (arrivedRef.current) return
     arrivedRef.current = true
     const bossCfg = AGENT_CONFIGS[BOSS_ROLE] ?? AGENT_CONFIGS['default']
-    addMsg(bossCfg.title, BOSS_ROLE, bossCfg.color, '👑 clocked in')
+    addMsg(bossCfg.title, BOSS_ROLE, bossCfg.color, t('ui.office.bossClockedIn'))
     // Live: each session's Claude posts its own clock-in when it walks in (reducer)
     if (!isSimMode || isStaffSim) return
     const claudeCfg = AGENT_CONFIGS[CLAUDE_ROLE] ?? AGENT_CONFIGS['default']
     setTimeout(() => {
-      addMsg(claudeCfg.title, CLAUDE_ROLE, claudeCfg.color, '🤖 clocked in')
+      addMsg(claudeCfg.title, CLAUDE_ROLE, claudeCfg.color, t('ui.office.clockedInMsg'))
     }, 1500)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

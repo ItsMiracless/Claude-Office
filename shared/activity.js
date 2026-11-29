@@ -95,8 +95,19 @@ export const TECH_TEXT = new RegExp([
   String.raw`\bsession [0-9a-f]{6,}`,
 ].join('|'))
 
-/** One word of a task that is code: a flag, a file name, a path, a tag, a sha or an agent id */
-const CODE_WORD = /^--?\w|\.(tsx?|jsx?|py|sh|json|md|css|html|ya?ml)\b|[/\\<>{}=]|(?=[\w-]*\d)(?=[\w-]*[a-f])\b[a-z]*-?[0-9a-f]{7,}\b/i
+/**
+ * One word of a task that is code: a flag, a file name, a dotfile, a path, a
+ * tag, an IP address, a sha or an agent id
+ */
+const CODE_WORD = /^--?\w|^\.\w|\.(tsx?|jsx?|py|sh|json|md|css|html|ya?ml|conf|env|lock|log)\b|[/\\<>{}=@]|^\d{1,3}(\.\d{1,3}){3}(:\d+)?$|(?=[\w-]*\d)(?=[\w-]*[a-f])\b[a-z]*-?[0-9a-f]{7,}\b/i
+
+/** Little words a sentence cannot end on, or put two of side by side, once code is cut out of it */
+const GLUE = 'for|in|and|or|to|of|the|with|on|at|from|into|di|ke|dan|atau|untuk|dari|dengan|yang|pada|serta'
+const DANGLING = new RegExp(`(\\s+(${GLUE}))+$`, 'i')
+const BROKEN = new RegExp(`\\b(${GLUE})\\s+(${GLUE})\\b`, 'i')
+
+/** A command and the subcommand after it ("npm test", "git push", "pm2 restart") */
+const COMMAND = new RegExp(String.raw`(^|\s)(npm|npx|pnpm|yarn|node|python3?|pip3?|git|gh|curl|wget|ssh|scp|rsync|sudo|grep|pm2|systemctl|docker|vitest|jest|pytest)(\s+(?!(?:${GLUE})\b)[a-z][\w:-]*)?(?=\s|$)`, 'gi')
 
 const VAGUE_TASKS = /^(picking up where they left off|working|done|task|tugas)$/i
 
@@ -109,14 +120,21 @@ const VAGUE_TASKS = /^(picking up where they left off|working|done|task|tugas)$/
 export function topicOf(task, name) {
   let s = String(task ?? '').replace(/\s+/g, ' ').trim()
   if (name) s = s.replace(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[:\\-—]\\s*`, 'i'), '')
+  const words = s.split(' ').length
   s = s
     .replace(/`[^`]*`/g, ' ')
     .replace(/(^|\s)(sha|id|commit|session|sesi)\s+[0-9a-f]{6,}\b/gi, ' ')
+    .replace(COMMAND, ' ')
     .split(' ')
-    .filter(w => !CODE_WORD.test(w))
+    .filter(w => !CODE_WORD.test(w.replace(/^[(\[]+|[)\],.;:]+$/g, '')))
     .join(' ')
+    .replace(/[(\[]\s*[)\]]/g, ' ')
     .replace(/\s+([,.;:)])/g, '$1').replace(/\s+/g, ' ').trim()
-  if (VAGUE_TASKS.test(s)) return ''
+    .replace(/[\s,;:—-]+$/, '')
+  // What is left of a sentence code was cut out of: no topic rather than a broken one
+  if (s.split(' ').length < words && BROKEN.test(s)) return ''
+  s = s.replace(DANGLING, '').trim()
+  if (VAGUE_TASKS.test(s) || s.length < 3) return ''
   return s.length > 70 ? `${s.slice(0, 69).replace(/\s+\S*$/, '')}…` : s
 }
 
@@ -141,19 +159,36 @@ export function nameIn(text, names, exclude = []) {
   return best?.n
 }
 
-/**
- * A prompt Claude Code wrote, not the boss: a worker's report, a reminder,
- * a task notification, a slash command's echo.
- */
-const MACHINE_PROMPT = /^\s*(<(agent-message|system-reminder|task-notification|command-[\w-]+|local-command-[\w-]+|user-prompt-submit-hook|bash-(input|stdout|stderr))\b|\[(Subagent hand-back|SYSTEM NOTIFICATION|Request interrupted)|Caveat: The messages below were generated)/i
+/** Whitespace and invisible characters a prompt may start with */
+const LEAD = /^[\s\u200b-\u200f\u2060\ufeff]+/
 
+/** Claude Code's bracketed notices */
+const MACHINE_NOTICE = /^(\[(Subagent hand-back|SYSTEM NOTIFICATION|Request interrupted)|Caveat: The messages below were generated)/i
+
+/**
+ * A tag at the very start: lower case with hyphens, a backslash after `<`
+ * when neutralised ("<\\agent-message"), then its attributes
+ */
+const LEAD_TAG = /^<\\?([a-z][a-z0-9]*(?:-[a-z0-9]+)*)((?:\s+[\w:-]+="[^"]*")*)\s*>/
+
+/**
+ * A prompt Claude Code wrote, not the boss: a worker's report, a reminder, a
+ * task notification, a webhook, a wake-up, a slash command's echo. An
+ * envelope is a tag at the start that has attributes, its own closing tag, or
+ * a JSON body; "<system-reminder> muncul di chat" is the boss asking about one.
+ */
 export function isMachinePrompt(text) {
-  return MACHINE_PROMPT.test(String(text ?? ''))
+  const s = String(text ?? '').replace(LEAD, '')
+  if (MACHINE_NOTICE.test(s)) return true
+  const tag = LEAD_TAG.exec(s)
+  if (!tag) return false
+  const [open, name, attrs] = tag
+  return !!attrs.trim() || s.includes(`</${name}>`) || /^\s*[{[]/.test(s.slice(open.length))
 }
 
 /** The sender id in `<agent-message from="...">`, when there is one */
 export function promptAgentId(text) {
-  return /<agent-message\b[^>]*\bfrom="([^"]+)"/.exec(String(text ?? ''))?.[1]
+  return /<\\?agent-message\b[^>]*\bfrom="([^"]+)"/.exec(String(text ?? ''))?.[1]
 }
 
 /**

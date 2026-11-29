@@ -193,8 +193,6 @@
       }
     },
     "needsYou": {
-      "permission": "✋ 需要你：{what}",
-      "permissionBare": "✋ 需要你 — 权限",
       "input": "✋ 需要输入：{what}",
       "inputBare": "✋ 需要输入",
       "idle": "💤 空闲等待",
@@ -280,16 +278,9 @@
       "tip": {
         "tool": "工具：{tool}",
         "project": "项目：{project}",
-        "cwd": "cwd：{cwd}",
         "model": "模型：{model}",
-        "started": "启动方式：{source}",
-        "registry": "claude：{status}（注册表）",
-        "claude": "claude：{state}",
-        "pid": "pid {pid}",
         "workers": "员工：{count}（{working} 个在工作）",
-        "ended": "已结束",
-        "endedReason": "已结束（{reason}）",
-        "session": "会话 {id}"
+        "ended": "已结束"
       }
     },
     "today": {

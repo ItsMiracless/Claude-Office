@@ -29,6 +29,7 @@ import { officeAuthHeaders } from '../officeAuth'
 import { useT } from '../i18n'
 import { staffMember } from '../residentStaff'
 import { cardStatus, cardStatusLabel, recentLines, sinceWords, taskLine, workLine } from '../humanize'
+import { isMachinePrompt } from '../../shared/activity.js'
 import '../styles/inspector.css'
 
 interface AgentCardProps {
@@ -140,7 +141,10 @@ const AgentCard: React.FC<AgentCardProps> = ({ agentId, agent, sessions = [], on
   const since = isMain ? insp.main?.since ?? insp.stats.since : insp.stats.spawnedAt
   // A character played by a staff member (Elaine for her session) goes by its own name
   const name = agent?.staffType ? agent.name : insp.name
-  const doing = isMain ? (prompt && !hidden ? prompt : '') : taskLine(insp.task, name)
+  // A prompt Claude Code wrote (a report kept from before) is not what it is on;
+  // a task with nothing left once its code is cut out says the job instead
+  const doing = isMain ? (prompt && !hidden && !isMachinePrompt(prompt) ? prompt : '')
+    : taskLine(insp.task, name) || (insp.task && job ? tr('ui.activity.card.jobWork', { job }) : '')
   const current = isMain ? agent?.statusText : insp.status ? workLine({ status: insp.status }) : agent?.statusText
   const recent = recentLines(insp.history)
   if (!recent.length && current) recent.push(current)
