@@ -76,6 +76,7 @@ import { t, list } from './i18n'
 import {
   isIdleStaff, staffMember, staffAgentId, staffForProject, staffWorkSpot, pickStaffActivity, staffDwellMs, staffSettledState,
   type StaffKind, type StaffMember,
+  teamOnly,
 } from './residentStaff'
 
 // ---------------------------------------------------------------------------
@@ -540,8 +541,9 @@ function spawnAgent(state: OfficeState, raw: SpawnFields, env: OfficeEnv, announ
     const own = isMainAgent(busy) ? {} : { sessionId: raw.sessionId ?? busy.sessionId, project: raw.project ?? busy.project }
     return { state: { ...state, agents: state.agents.map(a => (a.id === busy.id ? { ...a, runs, task: raw.task ?? a.task, ...own } : a)) }, effects: [] }
   }
-  // A staffed office seats only its staff: a generic subagent gets no stranger's character (the chat still shows it)
-  if (raw.agentType && state.agents.some(a => a.staffType)) return { state, effects: [] }
+  // A staffed office seats only its staff: a generic subagent gets no stranger's character (the chat still shows it).
+  // Live, neither does a spawn without an agentType; ?sim keeps its stand-in workers
+  if ((raw.agentType || env.live) && state.agents.some(a => a.staffType)) return { state, effects: [] }
 
   const name = raw.name ?? 'Agent'
   const role = raw.role ?? 'general-purpose'
@@ -757,8 +759,11 @@ function completeAgent(
     if (!env.live) effects.push({ kind: 'msg', sender: agent.name, role: agent.role, color, text: `done: ${resultMsg}${parts.length ? ` · ${parts.join(' · ')}` : ''}` })
     else if (parts.length) effects.push({ kind: 'msg', sender: agent.name, role: agent.role, color, text: t('ui.office.doneStats', { stats: parts.join(' · ') }) })
     effects.push({ kind: 'sfx', sfx: 'celebration' })
-    const boss = cfgFor(BOSS_ROLE)
-    effects.push({ kind: 'msg', sender: boss.title, role: BOSS_ROLE, color: boss.color, text: bossReply(agent.name, env.random) })
+    // Why not in a live staffed office: the boss is Irvin, and nobody writes in his name but him
+    if (!teamOnly(state.agents, env.live)) {
+      const boss = cfgFor(BOSS_ROLE)
+      effects.push({ kind: 'msg', sender: boss.title, role: BOSS_ROLE, color: boss.color, text: bossReply(agent.name, env.random) })
+    }
   }
   if (agent.assignedSpotId === 'spot-filing') effects.push({ kind: 'furniture', id: 'filing-1', state: 'closed' })
   if (member) return releaseStaff(state, agent, member, effects, env)
@@ -822,7 +827,8 @@ export function mcpWorkerId(server: string): string {
  * @returns the office with the worker in it (or unchanged)
  */
 function mcpCall(state: OfficeState, server: string, tool: string | undefined, sessionId: string | undefined, env: OfficeEnv): OfficeResult {
-  if (!env.openRooms?.has(SERVER_ROOM)) return { state, effects: [] }
+  // Why teamOnly: an MCP server is nobody on the team (Irvin: only the team in the office)
+  if (!env.openRooms?.has(SERVER_ROOM) || teamOnly(state.agents, env.live)) return { state, effects: [] }
   const id = mcpWorkerId(server)
   const status = tool ? `${server}.${tool}` : server
   // Why a key per session: the server clears a session's calls to one MCP
@@ -1123,6 +1129,8 @@ function ensureClaude(state: OfficeState, sessionId: string, info: SessionFields
     return { state: next, effects: [claudeMsg(next, lead, line)], created: true }
   }
 
+  // Only the team in a live staffed office: a session no member plays gets no Claude sprite either
+  if (teamOnly(state.agents, env.live)) return { state, effects: [], created: false }
   const existing = state.agents.find(a => a.id === id)
   let cur = state
   if (existing) {
@@ -1982,6 +1990,8 @@ export function stepOffice(state: OfficeState, dt: number, env: OfficeEnv): Step
   // Seats claimed in the lunch room this frame, so two agents setting off on
   // a break in the same frame cannot be given the same one (filled on first use)
   let lunchTaken: Set<string> | null = null
+  // A live staffed office takes its breaks without a chat line: nobody wrote one
+  const breakLines = !teamOnly(state.agents, env.live)
 
   // Resident staff with nothing to do (src/residentStaff.ts). Settled at an
   // activity: when its time there is up, pick the next one and walk over
@@ -2146,9 +2156,7 @@ export function stepOffice(state: OfficeState, dt: number, env: OfficeEnv): Step
         if (lunchSpot) {
           lunchTaken!.add(lunchSpot.id)
           const lunchMsg = useWater ? waterMessage() : coffeeMessage()
-          effects.push(
-            { kind: 'msg', sender: updated.name, role: updated.role, color: cfgFor(updated.role).color, text: `${useWater ? '💧' : '☕'} ${lunchMsg}` },
-          )
+          if (breakLines) effects.push({ kind: 'msg', sender: updated.name, role: updated.role, color: cfgFor(updated.role).color, text: `${useWater ? '💧' : '☕'} ${lunchMsg}` })
           const out = beginTransfer({ ...updated, visitSpotId: lunchSpot.id }, LUNCH_ROOM, { x: lunchSpot.x, y: lunchSpot.y }, 'break', env)
           setMeta(agent.id, { onBreak: false, arrivedAtDeskAt: null, transfer: out.transfer })
           return { ...out.agent, state: 'changing-room' as const, statusText: lunchMsg, effectKind: useWater ? 'water' as const : undefined }
@@ -2157,9 +2165,7 @@ export function stepOffice(state: OfficeState, dt: number, env: OfficeEnv): Step
         setMeta(agent.id, { onBreak: false, arrivedAtDeskAt: null })
         const breakMsg = useWater ? waterMessage() : (isBoss ? t('ui.office.grabbingRedBull') : coffeeMessage())
         const breakIcon = isBoss ? '🥫' : (useWater ? '💧' : '☕')
-        effects.push(
-          { kind: 'msg', sender: updated.name, role: updated.role, color: cfgFor(updated.role).color, text: `${breakIcon} ${breakMsg}` },
-        )
+        if (breakLines) effects.push({ kind: 'msg', sender: updated.name, role: updated.role, color: cfgFor(updated.role).color, text: `${breakIcon} ${breakMsg}` })
         const breakTarget = { x: breakSpot.x, y: breakSpot.y }
         updated = {
           ...updated,

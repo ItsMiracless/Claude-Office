@@ -2,7 +2,9 @@
  * SessionStrip — one pill per Claude Code session (terminal) in the title bar.
  *
  * Each pill shows the session's title (after /rename) or project (basename
- * of its cwd), a model badge, how many workers it has in the office, and a
+ * of its cwd), a model badge, how many workers (subagents) it has in the
+ * office as "👥 n" (nothing at none, so "Elaine 1" never reads as a numbered
+ * Elaine), and a
  * dot for what its Claude is doing: green/pulsing while a turn is running,
  * blue while the turn is over but background workers are still out (with
  * the count), amber "needs you" while it waits on a permission or input,
@@ -185,7 +187,7 @@ const SessionStrip: React.FC<SessionStripProps> = ({ sessions, agents }) => {
             {model && <span className="session-pill-model" title={tr('ui.sessions.tip.model', { model: session.model ?? claude?.model ?? '' })}>{model}</span>}
             {unhooked
               ? <span className="session-pill-unhooked" title={notHookedHint()}>{tr('ui.sessions.notHooked')}</span>
-              : <span className="session-pill-count" title={tr('ui.sessions.workers', { count: mine.length })}>{mine.length}</span>}
+              : mine.length > 0 && <span className="session-pill-count" title={tr('ui.sessions.workers', { count: mine.length })}>👥 {mine.length}</span>}
             {stateText && <span className={`session-pill-state ${tone}`}>{stateText}</span>}
           </div>
         )
