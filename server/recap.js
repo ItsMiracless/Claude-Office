@@ -219,8 +219,8 @@ export function createRecap(db, { now = () => Date.now() } = {}) {
   function incident(what, t = now()) {
     const open = incidentOpenUntil !== null && t < incidentOpenUntil
     if (what === 'resolved') { incidentOpenUntil = null; return }
-    // A failed build or test only keeps an open incident going (opening one
-    // on failures is the page's 3-in-5-min rule, which the server cannot see)
+    // A failed build or test only keeps an open incident going: it never opens
+    // one (a worker's checkout is not prod; src/incident.ts agrees)
     if (what === 'failure') { if (open) incidentOpenUntil = t + INCIDENT_QUIET_MS; return }
     // /incident while one is open changes nothing (src/incident.ts does the same)
     if (what === 'declare' && open) return

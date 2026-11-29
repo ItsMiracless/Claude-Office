@@ -97,7 +97,7 @@ describe('WebSocket /ws', () => {
       expect(spawned.agent).toMatchObject({ id: 'agent-ws-2', name: 'Tester', role: 'test-engineer', state: 'new-hire' })
       expect(spawned.timestamp).toBeTypeOf('number')
       const announced = await client.next(m => m.type === 'chat_message')
-      expect(announced).toMatchObject({ sender: 'Tester', text: 'starting: Write tests for parser' })
+      expect(announced).toMatchObject({ sender: 'Tester', text: 'started on: Write tests for parser' })
     }
 
     // Directed messages fan out as chat_message + inbox_update

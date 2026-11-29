@@ -1223,8 +1223,7 @@
       "needsToken": "🔒 {command} precisa do token de autenticação do escritório — rode {script} a partir do checkout do escritório, que o envia (veja README › Chat)"
     },
     "agents": {
-      "starting": "começando: {task}",
-      "done": "feito: {result}"
+      "starting": "começando: {task}"
     },
     "recap": {
       "quiet": "📋 Resumo: dia tranquilo até agora — nada registrado ainda. Aproveitem enquanto dura.",

@@ -50,6 +50,7 @@ import { loadOrCreateLanCert } from './lan-cert.js'
 import { translateFor, TOOLS } from './tools/index.js'
 import { createRecap, recapLine, isRecapDate, localDate } from './recap.js'
 import { setLanguage, getLanguage, hasLanguage, languages, t } from './i18n.js'
+import { toolFromStatus, topicOf, nameIn, isMachinePrompt, promptAgentId, handbackFacts } from '../shared/activity.js'
 import { createPromptQueue, parseMention, resolveMention, mentionName, MARKER_DIR_NAME, MAX_PROMPT_LEN, MAX_QUEUED_PER_SESSION } from './prompt-queue.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -690,20 +691,7 @@ function recordActivity(id, { kind, tool, text }, now = Date.now()) {
   if (entry.history.length > ACTIVITY_MAX) entry.history.splice(0, entry.history.length - ACTIVITY_MAX)
 }
 
-// The tracker's own status phrasings, for a hook that sends no `tool`
-// (an older agent-tracker.sh): "reading x" is a Read, "running: ..." a Bash,
-// "using WebFetch" a WebFetch, "failed: Bash — ..." a Bash that errored.
-const STATUS_TOOLS = [
-  ['reading ', 'Read'], ['writing ', 'Write'], ['editing ', 'Edit'], ['running: ', 'Bash'],
-  ['searching for ', 'Grep'], ['finding files: ', 'Glob'], ['using /', 'Skill'],
-]
-
-function toolFromStatus(status) {
-  if (typeof status !== 'string') return undefined
-  for (const [prefix, tool] of STATUS_TOOLS) if (status.startsWith(prefix)) return tool
-  const m = /^(?:using|failed:) (\S+)/.exec(status)
-  return m ? m[1] : undefined
-}
+// toolFromStatus (shared/activity.js) reads an older hook's status line ("running: ..." is a Bash)
 
 // ---------------------------------------------------------------------------
 // Session tracking — one Claude Code session (terminal) per session_id
@@ -3241,6 +3229,28 @@ function recapFacts(body, event) {
   return facts
 }
 
+/** The resident staff roster as office.config.json has it now */
+function staffNow() {
+  return staffFromConfig(loadOfficeConfig(CONFIG_DIR).config)
+}
+
+/**
+ * "menyerahkan hasil review PR #9 ke Elaine — putusan: dikembalikan ke Adel":
+ * a finished worker's chat line. Never the report itself: it is a long text
+ * full of code. Its verdict (LOLOS / KEMBALIKAN) is all the line keeps.
+ */
+function handbackText(agent, result) {
+  // endSession walks the session's workers out with this result: nothing was handed back
+  if (result === 'session ended') return t('server.agents.sessionEnded')
+  const roster = staffNow()
+  const to = (agent.parentId && activeAgents.get(agent.parentId)?.name) || roster.find(m => m.manager)?.name || t('server.agents.lead')
+  const { topic, verdict, owner } = handbackFacts({ task: agent.task, result, self: agent.name, to, roster: roster.map(m => m.name) })
+  const base = topic ? t('server.agents.handback', { task: topic, to }) : t('server.agents.handbackBare', { to })
+  if (verdict === 'pass') return base + t('server.agents.verdictPass')
+  if (verdict !== 'returned') return base
+  return base + (owner ? t('server.agents.verdictReturnedTo', { name: owner }) : t('server.agents.verdictReturned'))
+}
+
 function applyEvent(body) {
   switch (body.type) {
     case 'agent_spawned': {
@@ -3287,10 +3297,10 @@ function applyEvent(body) {
       adoptPendingStart(record)
       saveAgents()
 
-      // Proactive message — announce task in chat
-      const taskShort = (record.task ?? '').slice(0, 50)
-      if (taskShort) {
-        const chatMsg = addMessage({ sender: record.name, role: record.role, text: t('server.agents.starting', { task: taskShort }) })
+      // Proactive message — announce the task in chat, in words (no code or ids)
+      const topic = topicOf(record.task, record.name)
+      if (topic) {
+        const chatMsg = addMessage({ sender: record.name, role: record.role, text: t('server.agents.starting', { task: topic }) })
         broadcast({ type: 'chat_message', ...chatMsg })
       }
 
@@ -3410,6 +3420,7 @@ function applyEvent(body) {
           type: 'agent_working',
           agentId: id,
           status: body.status,
+          tool: body.tool ?? toolFromStatus(body.status),
           ...(body.failed ? { failed: true } : {}),
           ...(body.denied ? { denied: true } : {}),
           ...(agent.sessionId ? { sessionId: agent.sessionId } : {}),
@@ -3437,6 +3448,7 @@ function applyEvent(body) {
         type: 'agent_working',
         agentId: undefined,
         status: body.status,
+        tool: body.tool ?? toolFromStatus(body.status),
         ...(body.failed ? { failed: true } : {}),
         ...(body.denied ? { denied: true } : {}),
         ...(session ? { sessionId: session.id, project: session.project } : {}),
@@ -3472,9 +3484,8 @@ function applyEvent(body) {
         // Remove after a short grace period so frontends can animate exit
         setTimeout(() => forgetAgent(id), 10_000)
 
-        // Proactive message — announce completion in chat
-        const resultShort = (body.result ?? 'done').slice(0, 50)
-        const chatMsg = addMessage({ sender: agent.name, role: agent.role, text: t('server.agents.done', { result: resultShort }) })
+        // Proactive message — the hand-back in chat: what, to whom, and a reviewer's verdict
+        const chatMsg = addMessage({ sender: agent.name, role: agent.role, text: handbackText(agent, body.result) })
         broadcast({ type: 'chat_message', ...chatMsg })
 
         // Smart notification — alert on failure
@@ -3618,32 +3629,43 @@ function applyEvent(body) {
       const now = Date.now()
       const main = mainOf(session, now)
       const text = transcriptText(body.text)
-      const wakeup = body.isWakeup === true
-      main.lastPrompt = text
-      main.lastPromptAt = now
+      // A worker's report or a reminder Claude Code put in the prompt is not the
+      // boss speaking: it wakes Claude like a background worker would, and its
+      // raw text (tags, ids, code) never becomes a Boss row or the last prompt
+      const wakeup = body.isWakeup === true || isMachinePrompt(body.text)
+      const wakeupAgentId = body.wakeupAgentId ?? (wakeup ? promptAgentId(body.text) : undefined)
+      if (!wakeup) {
+        main.lastPrompt = text
+        main.lastPromptAt = now
+      }
       if (body.promptId) main.promptId = body.promptId
       cancelPendingNeedsYou(session.id)
       releasePermissions(session.id, wakeup ? 'woken by a background task' : 'new prompt')
       delete main.needsYou
       delete main.error
       delete main.beforeCompact
-      setMainState(session, 'working', wakeup ? `woken by ${body.wakeupAgentId ?? 'a background task'}` : 'prompt', now)
+      setMainState(session, 'working', wakeup ? `woken by ${wakeupAgentId ?? 'a background task'}` : 'prompt', now)
       console.log(`[main] ${sessionName(session)}: ${wakeup ? 'wake-up' : 'prompt'}: ${logText(text)}`)
       // The boss's words become a chat row (role 'boss', msg_type 'prompt')
       // for the transcript; the chat watcher only answers role 'default'
       // rows, so it never replies to them. A wake-up is not the boss speaking.
       const row = text && !wakeup ? addMessage({ sender: 'Boss', role: 'boss', text, msgType: 'prompt' }) : null
-      const wakeupOfficeId = wakeup ? lookupAgentId(body.wakeupAgentId) : null
+      const wakeupOfficeId = wakeup ? lookupAgentId(wakeupAgentId) : null
+      // Who reported: the worker still in the office, else a teammate the report names
+      const wakeupName = wakeupOfficeId ? activeAgents.get(wakeupOfficeId)?.name
+        : wakeup ? nameIn(body.text, staffNow().filter(m => !m.manager).map(m => m.name)) : undefined
       saveAgents()
       return {
         type: 'session_prompt',
         sessionId: session.id,
         project: session.project,
         ...(body.promptId ? { promptId: body.promptId } : {}),
-        text,
+        // Why no text on a wake-up: it is Claude Code's, never shown
+        text: wakeup ? '' : text,
         isWakeup: wakeup,
-        ...(body.wakeupAgentId ? { wakeupAgentId: body.wakeupAgentId } : {}),
+        ...(wakeupAgentId ? { wakeupAgentId } : {}),
         ...(wakeupOfficeId ? { wakeupOfficeId } : {}),
+        ...(wakeupName ? { wakeupName } : {}),
         ...(body.wakeupStatus ? { wakeupStatus: body.wakeupStatus } : {}),
         ...(row ? { messageId: row.id } : {}),
         main: { ...main },

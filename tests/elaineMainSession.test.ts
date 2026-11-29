@@ -100,8 +100,8 @@ describe('a claude-workspace session is played by Elaine', () => {
   })
 
   it('main-thread tool use, needs-you and a finished turn (nap timer) land on Elaine', () => {
-    let { state } = run(office(), [{ type: 'session_started', ...WS }, { type: 'agent_working', ...WS, status: 'Read CLAUDE.md' }])
-    expect(elaine(state).statusText).toContain('Read CLAUDE.md')
+    let { state } = run(office(), [{ type: 'session_started', ...WS }, { type: 'agent_working', ...WS, tool: 'Read', status: 'reading CLAUDE.md' }])
+    expect(elaine(state).statusText).toBe('is reading a file')
     state = run(state, [{ type: 'session_needs_you', ...WS, kind: 'permission', toolName: 'Bash', summary: 'git push' }]).state
     expect(elaine(state).mainState).toBe('needs-you')
     expect(elaine(state).needsYou).toMatchObject({ kind: 'permission' })

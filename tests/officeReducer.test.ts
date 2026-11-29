@@ -134,8 +134,9 @@ describe('agent_working before arrival (C13)', () => {
     const a1 = agent(s1, 'a1')!
     expect(a1.state).toBe('new-hire')                       // still walking, not 'working' mid-walk
     expect(a1.position).toEqual({ x: MAIN_ROOM.entryPoint.x, y: MAIN_ROOM.entryPoint.y })
-    expect(s1.pendingStatus.a1).toEqual({ status: 'running: npm test', failed: true })
-    expect(texts(effects)).toEqual(['⚡ reading a.ts', '⚡ searching for x', '❌ running: npm test'])
+    expect(s1.pendingStatus.a1).toEqual({ status: 'hit a snag while running the tests — trying again', failed: true })
+    // In words, with the task: never the hook's raw line
+    expect(texts(effects)).toEqual(['is reading a file for task a1', 'is searching inside files for task a1', '❌ hit a snag while running the tests — trying again'])
 
     // A few frames in it is visibly walking, still not working
     const mid = stepOffice(s1, 3, env()).state
@@ -147,7 +148,7 @@ describe('agent_working before arrival (C13)', () => {
     const arrived = agent(s2, 'a1')!
     expect(arrived.state).toBe('working')
     expect(arrived.position).toEqual(arrived.deskPosition)
-    expect(arrived.statusText).toBe('running: npm test')
+    expect(arrived.statusText).toBe('hit a snag while running the tests — trying again')
     expect(arrived.lastFailed).toBe(true)
     expect(s2.pendingStatus.a1).toBeUndefined()
     expect(s2.meta.a1.arrivedAtDeskAt).toBe(T0)
@@ -156,9 +157,9 @@ describe('agent_working before arrival (C13)', () => {
   it('applies a status immediately once the agent is seated, and ignores one for an agent walking out', () => {
     const seatedOffice = fullOffice(1)
     const { state: s1, effects } = reduceOffice(seatedOffice, { type: 'agent_working', agentId: 'w1', status: 'editing b.ts' }, env())
-    expect(agent(s1, 'w1')!.statusText).toBe('editing b.ts')
+    expect(agent(s1, 'w1')!.statusText).toBe('is changing the code for task w1')
     expect(agent(s1, 'w1')!.state).toBe('working')
-    expect(texts(effects)).toEqual(['⚡ editing b.ts'])
+    expect(texts(effects)).toEqual(['is changing the code for task w1'])
 
     const late = env({ now: T0 + MIN_VISIBLE_TIME + 1 })
     const { state: s2 } = reduceOffice(s1, { type: 'agent_completed', agentId: 'w1', result: 'done' }, late)
@@ -199,7 +200,7 @@ describe('lobby when every desk is taken (C29)', () => {
     expect(agent(two, 'w10')!.targetPosition).toEqual(lobbyPosition(1))
     expect(two.lobby).toEqual(['w9', 'w10'])
     const { state: withStatus } = reduceOffice(two, { type: 'agent_working', agentId: 'w10', status: 'reading z.ts' }, env())
-    expect(withStatus.pendingStatus.w10).toEqual({ status: 'reading z.ts', failed: false })
+    expect(withStatus.pendingStatus.w10).toEqual({ status: 'is reading a file for task w10', failed: false })
   })
 
   it('seats the oldest waiter when a desk frees up, and the status it received meanwhile applies on arrival', () => {
@@ -397,7 +398,7 @@ describe('effects are returned as data, exactly once per event (C12/C31)', () =>
     dispatch({ type: 'agent_working', agentId: 'w2', status: 'reading b.ts' })
     dispatch({ type: 'chat_message', id: 9, sender: 'w1', role: 'debugger', text: 'same row', timestamp: 42 })
     dispatch({ type: 'chat_message', id: 9, sender: 'w1', role: 'debugger', text: 'same row', timestamp: 42 })
-    expect(texts(flushed)).toEqual(['⚡ reading a.ts', '⚡ reading b.ts', 'same row'])
+    expect(texts(flushed)).toEqual(['is reading a file for task w1', 'is reading a file for task w2', 'same row'])
     expect(state.recentChatKeys).toEqual(['42:same row'])
   })
 
@@ -533,10 +534,10 @@ describe('lifecycle chat lines are not duplicated', () => {
 
   it('sim: there is no server, so the office posts them itself in the same format', () => {
     const { effects: spawned } = reduceOffice(emptyOffice(), spawn('a1', 'debugger', 'fix the bug'), env({ live: false }))
-    expect(texts(spawned)).toEqual(['starting: fix the bug'])
+    expect(texts(spawned)).toEqual(['📋 fix the bug'])
     const late = env({ now: T0 + MIN_VISIBLE_TIME + 1, live: false })
     const { effects: done } = reduceOffice(fullOffice(1), { type: 'agent_completed', agentId: 'w1', result: 'all green' }, late)
-    expect(texts(done)[0]).toBe('done: all green')
+    expect(texts(done)[0]).toBe('reported back to Elaine on: task w1')
     expect(texts(done)).toHaveLength(2)                     // plus the boss reply
   })
 })
@@ -937,25 +938,25 @@ describe("main-thread activity lands on the session's Claude", () => {
     const c = claudeOf(state, 's1')!
     expect(c.mainState).toBe('working')
     expect(c.state).toBe('working')
-    expect(c.statusText).toBe('editing src/a.ts')
+    expect(c.statusText).toBe('is changing the code')
     expect(agent(state, 'w1')).toBe(w1Before)
-    expect(agent(state, 'w2')!.statusText).not.toBe('editing src/a.ts')
-    expect(msgs(effects)).toEqual([expect.objectContaining({ sender: 'Claude', role: 'assistant', text: '⚡ editing src/a.ts', agentId: mainId('s1') })])
+    expect(agent(state, 'w2')!.statusText).not.toBe('is changing the code')
+    expect(msgs(effects)).toEqual([expect.objectContaining({ sender: 'Claude', role: 'assistant', text: 'is changing the code', agentId: mainId('s1') })])
 
     const failed = reduceOffice(state, { type: 'agent_working', ...S1, status: 'running: npm test', failed: true }, env())
     expect(claudeOf(failed.state, 's1')!.lastFailed).toBe(true)
-    expect(texts(failed.effects)).toEqual(['❌ running: npm test'])
+    expect(texts(failed.effects)).toEqual(['❌ hit a snag while running the tests — trying again'])
   })
 
   it('an auto-mode denial (PermissionDenied) is a failed call that says so: 🚫 on whoever asked, Claude or a worker', () => {
     const office = sessionOffice(1)
     const denied = reduceOffice(office, { type: 'agent_working', ...S1, status: 'denied: Bash (auto mode)', failed: true, denied: true }, env())
     expect(claudeOf(denied.state, 's1')!.lastFailed).toBe(true)
-    expect(claudeOf(denied.state, 's1')!.statusText).toBe('denied: Bash (auto mode)')
-    expect(texts(denied.effects)).toEqual(['🚫 denied: Bash (auto mode)'])
+    expect(claudeOf(denied.state, 's1')!.statusText).toBe('hit a snag while working — trying again')
+    expect(texts(denied.effects)).toEqual(['🚫 hit a snag while working — trying again'])
     const worker = reduceOffice(office, { type: 'agent_working', agentId: 'w1', status: 'denied: Write (auto mode)', denied: true }, env())
-    expect(agent(worker.state, 'w1')).toMatchObject({ statusText: 'denied: Write (auto mode)', lastFailed: true })
-    expect(texts(worker.effects)).toEqual(['🚫 denied: Write (auto mode)'])
+    expect(agent(worker.state, 'w1')).toMatchObject({ statusText: 'hit a snag while writing a file — trying again', lastFailed: true })
+    expect(texts(worker.effects)).toEqual(['🚫 hit a snag while writing a file — trying again'])
   })
 
   it('an MCP question (elicitation) is a hard hand that a parallel main-thread tool call does not lower', () => {
@@ -964,7 +965,7 @@ describe("main-thread activity lands on the session's Claude", () => {
     expect(sfx(raised.effects)).toEqual(['needsYou'])
     const beside = reduceOffice(raised.state, { type: 'agent_working', ...S1, status: 'reading a.ts' }, env())
     expect(claudeOf(beside.state, 's1')).toMatchObject({ mainState: 'needs-you', needsYou: { kind: 'elicitation', summary: 'github' } })
-    expect(texts(beside.effects)).toEqual(['⚡ reading a.ts'])
+    expect(texts(beside.effects)).toEqual(['is reading a file'])
     // The server's record coming down (ElicitationResult, the call's end) is what lowers it
     const down = reduceOffice(beside.state, { type: 'session_main', ...S1, reason: 'question answered', main: { state: 'working', since: T0 } }, env())
     expect(claudeOf(down.state, 's1')!.mainState).toBe('working')
@@ -987,10 +988,10 @@ describe("main-thread activity lands on the session's Claude", () => {
     const { state } = reduceOffice(liveOffice(), { type: 'session_started', ...S1 }, env())
     const { state: s1, effects } = reduceOffice(state, { type: 'agent_working', ...S1, status: 'reading README' }, env())
     expect(claudeOf(s1, 's1')!.state).toBe('new-hire')
-    expect(texts(effects)).toEqual(['⚡ reading README'])
+    expect(texts(effects)).toEqual(['is reading a file'])
     const { state: s2 } = settle(s1)
     expect(claudeOf(s2, 's1')!.state).toBe('working')
-    expect(claudeOf(s2, 's1')!.statusText).toBe('reading README')
+    expect(claudeOf(s2, 's1')!.statusText).toBe('is reading a file')
   })
 })
 
@@ -1142,9 +1143,9 @@ describe('session_prompt: the boss shouts the prompt across the office, Claude t
     expect(state.shoutSeq).toBe(0)
     const c = claudeOf(state, 's1')!
     expect(c.mainState).toBe('working')
-    expect(c.statusText).toBe('📬 w1 reported back')
+    expect(c.statusText).toBe('📬 Report from w1 received')
     expect(c.callout).toBeUndefined()
-    expect(msgs(effects)).toEqual([expect.objectContaining({ sender: 'Claude', text: '📬 w1 reported back' })])
+    expect(msgs(effects)).toEqual([expect.objectContaining({ sender: 'Claude', text: '📬 Report from w1 received' })])
     expect(sfx(effects)).toEqual([])
   })
 
@@ -1429,7 +1430,7 @@ describe("completion line with the Agent tool's numbers", () => {
 
   it('sim: the numbers join the "done:" line', () => {
     const { effects } = reduceOffice(fullOffice(1), { type: 'agent_completed', agentId: 'w1', result: 'all green', tokens: 4_200, durationMs: 45_000 }, env({ now: T0 + MIN_VISIBLE_TIME + 1, live: false }))
-    expect(texts(effects)[0]).toBe('done: all green · 4.2k tok · 45s')
+    expect(texts(effects)[0]).toBe('reported back to Elaine on: task w1 · 4.2k tok · 45s')
   })
 })
 

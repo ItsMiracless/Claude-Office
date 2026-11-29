@@ -29,6 +29,7 @@ import { claudeSessions, isMainAgent, mainTone, mainPillText, shortModel, projec
 import { clientLabel } from '../tools'
 import { t, useT } from '../i18n'
 import { staffForProject } from '../residentStaff'
+import { workLine } from '../humanize'
 
 // Main-thread activity counts as "busy" for this long after the last tool call
 // (only used while no main record has arrived — an old server)
@@ -118,7 +119,7 @@ export function pillTooltip(session: SessionInfo, claude: Agent | undefined, wor
     session.source ? t('ui.sessions.tip.started', { source: session.source }) : null,
     unhooked
       ? (session.registry?.status ? t('ui.sessions.tip.registry', { status: session.registry.status }) : null)
-      : mainState ? t('ui.sessions.tip.claude', { state: mainState }) + (claude?.statusText ? ` — ${claude.statusText}` : '') : session.lastStatus ? t('ui.sessions.tip.claude', { state: session.lastStatus }) : null,
+      : mainState ? t('ui.sessions.tip.claude', { state: mainState }) + (claude?.statusText ? ` — ${claude.statusText}` : '') : session.lastStatus ? t('ui.sessions.tip.claude', { state: workLine({ status: session.lastStatus }) }) : null,
     session.registry ? t('ui.sessions.tip.pid', { pid: session.registry.pid }) + (session.registry.version ? ` · Claude Code ${session.registry.version}` : '') : null,
     unhooked ? null : t('ui.sessions.tip.workers', { count: workerCount, working: workingCount }),
     session.state === 'ended' ? (session.reason ? t('ui.sessions.tip.endedReason', { reason: session.reason }) : t('ui.sessions.tip.ended')) : null,

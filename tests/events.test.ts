@@ -92,7 +92,7 @@ describe('agent_spawned', () => {
 
     const chat = await request(office.server.app).get('/chat')
     expect(chat.body.messages).toContainEqual(
-      expect.objectContaining({ sender: 'Tester', role: 'test-engineer', text: 'starting: Write tests for parser' }),
+      expect.objectContaining({ sender: 'Tester', role: 'test-engineer', text: 'started on: Write tests for parser' }),
     )
   })
 
@@ -103,7 +103,7 @@ describe('agent_spawned', () => {
     expect(office.server.activeAgents.get('agent-toolu_01X').name).toBe('Tester')
 
     const chat = await request(office.server.app).get('/chat')
-    const starts = chat.body.messages.filter((m: any) => m.text.startsWith('starting:'))
+    const starts = chat.body.messages.filter((m: any) => m.text.startsWith('started on:'))
     expect(starts).toHaveLength(1)
   })
 
@@ -253,8 +253,9 @@ describe('agent_completed', () => {
     vi.useRealTimers()
 
     const chat = await request(office.server.app).get('/chat')
-    const done = chat.body.messages.filter((m: any) => m.text.startsWith('done:'))
-    expect(done).toEqual([expect.objectContaining({ sender: 'Agent', text: 'done: The Bash command ran and printed hi.' })])
+    // The hand-back in words, never the report itself
+    const done = chat.body.messages.filter((m: any) => m.text.startsWith('reported back'))
+    expect(done).toEqual([expect.objectContaining({ sender: 'Agent', text: 'reported back to Elaine on: Run the thing' })])
 
     const agents = await request(office.server.app).get('/agents')
     expect(agents.body.agents).toEqual([])
@@ -501,7 +502,7 @@ describe('failed tool calls (agent_working with failed: true)', () => {
     expect(agent).toMatchObject({ state: 'working', status, lastError: status })
 
     const ev = office.server.processEvent({ type: 'agent_working', agentId: 'a29964dc791f62039', status: 'failed: Bash — Exit code 1', failed: true })
-    expect(ev).toEqual({ type: 'agent_working', agentId: 'agent-toolu_01X', status: 'failed: Bash — Exit code 1', failed: true, timestamp: expect.any(Number) })
+    expect(ev).toEqual({ type: 'agent_working', agentId: 'agent-toolu_01X', status: 'failed: Bash — Exit code 1', tool: 'Bash', failed: true, timestamp: expect.any(Number) })
     expect(agent.lastError).toBe('failed: Bash — Exit code 1')
 
     // A later successful call moves status on but keeps the last error
@@ -517,7 +518,7 @@ describe('failed tool calls (agent_working with failed: true)', () => {
 
   it('a main-thread failure passes through without an agent id and only when failed is exactly true', async () => {
     const ev = office.server.processEvent({ type: 'agent_working', status: 'failed: Bash — Exit code 1', failed: true })
-    expect(ev).toEqual({ type: 'agent_working', agentId: undefined, status: 'failed: Bash — Exit code 1', failed: true, timestamp: expect.any(Number) })
+    expect(ev).toEqual({ type: 'agent_working', agentId: undefined, status: 'failed: Bash — Exit code 1', tool: 'Bash', failed: true, timestamp: expect.any(Number) })
 
     await postEvent(office.server, { type: 'agent_working', agentId: 'a29964dc791f62039', status: 'reading y', failed: 'yes' })
     expect(office.server.activeAgents.get('agent-toolu_01X')).toMatchObject({ status: 'reading y', lastError: 'failed: Bash — Exit code 1' })

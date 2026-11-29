@@ -1223,8 +1223,7 @@
       "needsToken": "🔒 {command} braucht das Office-Auth-Token — führe {script} im Office-Checkout aus, das schickt es mit (siehe README › Chat)"
     },
     "agents": {
-      "starting": "startet: {task}",
-      "done": "fertig: {result}"
+      "starting": "startet: {task}"
     },
     "recap": {
       "quiet": "📋 Rückblick: bisher ein ruhiger Tag — noch nichts in den Büchern. Genieß es, solange es anhält.",

@@ -1,0 +1,144 @@
+/**
+ * office-words.test.ts - a realistic stretch of a working day, as the hooks
+ * report it (anonymised): every chat line and bubble the office makes from it
+ * is plain Indonesian, the boss's row is only what the boss typed, and a red
+ * test run in a worker's checkout is a chat line, not "PROD IS DOWN".
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { reduceOffice, initialOfficeState, stepOffice, BOSS_ID, MAIN_ROOM, type OfficeState, type OfficeEnv, type OfficeEffect, type OfficeAction } from '../src/officeReducer'
+import { createAgent } from '../src/agentManager'
+import { initialStaff } from '../src/residentStaff'
+import { reduceIncident, createIncidentState, type IncidentInput } from '../src/incident'
+import { TECH_TEXT } from '../shared/activity.js'
+import { applyLanguage } from '../src/i18n'
+import request from 'supertest'
+import { loadOffice, removeOffice, type Office } from './helpers'
+
+beforeAll(() => applyLanguage('id'))
+afterAll(() => applyLanguage('en'))
+
+const T0 = 1_000_000
+const env = (over: Partial<OfficeEnv> = {}): OfficeEnv => ({ now: T0, live: true, computePath: () => [], random: () => 0.5, ...over })
+const WS = { sessionId: 'ab030d27-0000-4000-8000-000000000001', project: 'claude-workspace', cwd: '/home/user/claude-workspace' }
+
+function office(): OfficeState {
+  const spot = MAIN_ROOM.agentSpots.find(s => s.id === 'spot-1')!
+  const boss = createAgent({ id: BOSS_ID, name: 'Boss', role: 'boss', spot, hiredAt: T0 })
+  const permanent = [{ ...boss, state: 'working' as const, position: { ...boss.deskPosition }, pathQueue: [] }]
+  // The owner's team is in the office all day: a run is played by its staff member
+  return initialOfficeState([...permanent, ...initialStaff(permanent, undefined, () => 0.3, T0)], T0)
+}
+
+function play(actions: OfficeAction[]): { state: OfficeState; effects: OfficeEffect[] } {
+  let state = office()
+  const effects: OfficeEffect[] = []
+  for (const a of actions) {
+    const r = reduceOffice(state, a, env())
+    state = r.state
+    effects.push(...r.effects)
+    for (let i = 0; i < 400; i++) {
+      const s = stepOffice(state, 3, env())
+      effects.push(...s.effects)
+      if (!s.changed) break
+      state = s.state
+    }
+  }
+  return { state, effects }
+}
+
+const sasha = { id: 'agent-toolu_01S', name: 'Sasha', role: 'debugger', agentType: 'qa-security-reviewer', task: 'Sasha: review PR #9 milik Adel (denah & cahaya kantor)' }
+const linglong = { id: 'agent-toolu_01L', name: 'Linglong', role: 'code-reviewer', agentType: 'backend-senior-engineer', task: 'pekerjaan PWA' }
+const DAY: OfficeAction[] = [
+  { type: 'session_started', ...WS },
+  { type: 'session_prompt', ...WS, text: 'Sprite messagenya mohon direvisi' },
+  { type: 'agent_spawned', ...WS, agent: sasha },
+  { type: 'agent_spawned', ...WS, agent: linglong },
+  { type: 'agent_working', ...WS, agentId: linglong.id, tool: 'Bash', status: 'running: ls /tmp/claude-0/pwa-icons/ 2>&1; cd /home/user/Claude-Offic' },
+  { type: 'agent_working', ...WS, agentId: linglong.id, tool: 'Bash', status: 'running: cd /home/user/app && npx vitest run tests/pwa.test.ts' },
+  { type: 'agent_working', ...WS, agentId: linglong.id, tool: 'Bash', status: 'failed: Bash — FAIL tests/pwa.test.ts', failed: true },
+  { type: 'signal', ...WS, agentId: linglong.id, kind: 'test_failed', target: 'agent-a2e43c27e306083dd', detail: 'FAIL tests/pwa.test.ts [ tests/pwa.test.ts ]' },
+  { type: 'agent_working', ...WS, agentId: sasha.id, tool: 'Read', status: 'reading OfficeFloor.tsx' },
+  { type: 'agent_working', ...WS, agentId: sasha.id, tool: 'mcp__github__pull_request_read', status: 'using mcp__github__pull_request_read' },
+  { type: 'agent_working', ...WS, agentId: sasha.id, tool: 'SubagentHandback', status: 'using SubagentHandback' },
+  { type: 'agent_working', ...WS, tool: 'Bash', status: 'running: sha=9cbfb4b1e2; git push -u origin HEAD:deploy/x' },
+  { type: 'session_prompt', ...WS, text: '<agent-message from="aecff43ffb1ad6c89"> [Subagent hand-back] The text below is Sasha\'s report: KEMBALIKAN' },
+  { type: 'agent_completed', ...WS, agentId: sasha.id, result: 'Putusan: KEMBALIKAN ke Adel' },
+] as OfficeAction[]
+
+describe('a day at the office in plain words', () => {
+  it('no chat line or bubble carries a command, path, id, tool name or tag', () => {
+    const { state, effects } = play(DAY)
+    const lines = effects.flatMap(e => (e.kind === 'msg' ? [e.text] : []))
+    const bubbles = state.agents.flatMap(a => [a.statusText ?? '', a.callout?.text ?? ''])
+    expect(lines.length).toBeGreaterThan(5)
+    for (const line of [...lines, ...bubbles]) expect(TECH_TEXT.test(line), line).toBe(false)
+    expect(lines).toContain('sedang menjalankan tes untuk pekerjaan PWA')
+    expect(lines.filter(l => l.startsWith('❌ Tes gagal'))).toEqual(['❌ Tes gagal di pekerjaan Linglong — sedang diperbaiki'])
+  })
+
+  it("a red run names the worker the server names, even one the page has not seated", () => {
+    const { effects } = play([{ type: 'session_started', ...WS }, { type: 'signal', ...WS, agentId: 'agent-unknown', agentName: 'Linglong', kind: 'test_failed', target: 'agent-a2e43c27e306083dd' }] as OfficeAction[])
+    const lines = effects.flatMap(e => (e.kind === 'msg' ? [e.text] : []))
+    expect(lines).toContain('❌ Tes gagal di pekerjaan Linglong — sedang diperbaiki')
+  })
+
+  it('the boss row is only what the boss typed; a report is a short note', () => {
+    const { effects } = play(DAY)
+    const boss = effects.flatMap(e => (e.kind === 'msg' && e.tag === 'prompt' ? [e.text] : []))
+    expect(boss).toEqual(['Sprite messagenya mohon direvisi'])
+    const lines = effects.flatMap(e => (e.kind === 'msg' ? [e.text] : []))
+    expect(lines).toContain('📬 Laporan dari Sasha diterima')
+    expect(lines.some(l => l.includes('agent-message'))).toBe(false)
+  })
+
+})
+
+describe('the server writes the hand-back in words', () => {
+  let office: Office
+  let i18n: typeof import('../server/i18n.js')
+  beforeAll(async () => {
+    office = await loadOffice()
+    i18n = await import('../server/i18n.js')
+    i18n.setLanguage('id')
+  })
+  afterAll(() => { i18n.setLanguage('en'); removeOffice(office) })
+
+  it("what, to whom, and the reviewer's verdict; never the report", async () => {
+    office.server.processEvent({ type: 'agent_spawned', ...WS, agent: sasha })
+    office.server.processEvent({ type: 'agent_completed', agentId: sasha.id, result: 'Laporan panjang... `npm test` ... Putusan: KEMBALIKAN ke Adel' })
+    const chat = await request(office.server.app).get('/chat')
+    const texts = chat.body.messages.map((m: { text: string }) => m.text)
+    expect(texts).toEqual([
+      'mulai mengerjakan: review PR #9 milik Adel (denah & cahaya kantor)',
+      'menyerahkan hasil review PR #9 milik Adel (denah & cahaya kantor) ke Elaine — putusan: dikembalikan ke Adel',
+    ])
+  })
+
+  it('a report in the prompt is not a Boss row', async () => {
+    const before = (await request(office.server.app).get('/chat')).body.messages.length
+    const ev = office.server.processEvent({ type: 'session_prompt', ...WS, text: '<agent-message from="aecff43ffb1ad6c89"> [Subagent hand-back] The text below is Sasha\'s report' })
+    expect(ev).toMatchObject({ isWakeup: true, text: '', wakeupAgentId: 'aecff43ffb1ad6c89', wakeupName: 'Sasha' })
+    expect((await request(office.server.app).get('/chat')).body.messages.length).toBe(before)
+  })
+})
+
+describe('incident mode opens on production only', () => {
+  const at = (s: number) => T0 + s * 1000
+  const run = (inputs: IncidentInput[]) => inputs.reduce((st, i) => reduceIncident(st, i).state, createIncidentState())
+
+  it('failed tool calls and a red test run in a worker checkout are not prod down', () => {
+    const st = run([
+      { type: 'failure', at: at(1), tool: 'Bash', sessionId: WS.sessionId },
+      { type: 'failure', at: at(2), tool: 'Bash', sessionId: WS.sessionId },
+      { type: 'failure', at: at(3), tool: 'Edit', sessionId: WS.sessionId },
+      { type: 'signal', at: at(4), kind: 'test_failed', target: 'agent-a2e43c27e306083dd', sessionId: WS.sessionId },
+      { type: 'signal', at: at(5), kind: 'build_failed', target: 'web', sessionId: WS.sessionId },
+    ])
+    expect(st.variant).toBe('none')
+  })
+
+  it('a deploy that failed is', () => {
+    const st = run([{ type: 'signal', at: at(1), kind: 'deploy_fail', target: 'office' }])
+    expect(st.variant).toBe('incident')
+  })
+})

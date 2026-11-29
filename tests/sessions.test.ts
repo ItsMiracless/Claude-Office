@@ -109,7 +109,7 @@ describe('implicit sessions (hooks that start mid-session)', () => {
   it('main-thread agent_working (no agentId) creates the session, remembers the status on it and names it in the broadcast', async () => {
     const ev = office.server.processEvent({ type: 'agent_working', status: 'reading index.js', ...BETA })
     expect(ev).toEqual({
-      type: 'agent_working', agentId: undefined, status: 'reading index.js',
+      type: 'agent_working', agentId: undefined, status: 'reading index.js', tool: 'Read',
       sessionId: BETA.sessionId, project: 'beta', timestamp: expect.any(Number),
     })
     const session = office.server.sessions.get(BETA.sessionId)
@@ -325,10 +325,11 @@ describe('session_ended (SessionEnd)', () => {
     vi.useRealTimers()
 
     const chat = await request(office.server.app).get('/chat')
-    const done = chat.body.messages.filter((m: any) => m.text.startsWith('done:'))
+    // In words: the finished one handed its work back, the other went home with the session
+    const done = chat.body.messages.filter((m: any) => /^(reported back|went home)/.test(m.text))
     expect(done).toEqual([
-      expect.objectContaining({ text: 'done: lgtm' }),
-      expect.objectContaining({ text: 'done: session ended' }),
+      expect.objectContaining({ text: 'reported back to Elaine on: Done already' }),
+      expect.objectContaining({ text: 'went home — the work session closed' }),
     ])
   })
 

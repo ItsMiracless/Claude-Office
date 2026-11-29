@@ -539,7 +539,7 @@ describe("the meeting room: a session's team, or a session waiting on you", () =
     expect(desks).not.toContain(agent(hired, 'x1')!.assignedSpotId)
     // A status for a visitor shows where it sits
     const told = reduceOffice(state, { type: 'agent_working', agentId: 'w1', status: 'reading rooms.ts' }, at(now)).state
-    expect(agent(told, 'w1')).toMatchObject({ room: 'meeting-room', statusText: 'reading rooms.ts' })
+    expect(agent(told, 'w1')).toMatchObject({ room: 'meeting-room', statusText: 'is reading a file for task w1' })
   })
 
   it('no ping-pong: down to two they stay, down to one they go back to their desks after a dwell', () => {

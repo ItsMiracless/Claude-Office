@@ -1223,8 +1223,7 @@
       "needsToken": "🔒 {command} nécessite le token d'authentification du bureau : lance {script} depuis le checkout du bureau, qui l'envoie (voir README › Chat)"
     },
     "agents": {
-      "starting": "début : {task}",
-      "done": "fini : {result}"
+      "starting": "début : {task}"
     },
     "recap": {
       "quiet": "📋 Bilan : journée calme pour l'instant, rien au compteur. Profitez-en tant que ça dure.",

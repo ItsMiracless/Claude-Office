@@ -39,7 +39,7 @@ describe('cue cooldowns', () => {
 
 describe('which incidents sound the alarm cue', () => {
   it('real ones and the ones the owner asked for', () => {
-    for (const r of ['failures', 'deploy-fail', 'manual', 'remote'] as IncidentReason[]) expect(incidentHasCue(r)).toBe(true)
+    for (const r of ['deploy-fail', 'manual', 'remote'] as IncidentReason[]) expect(incidentHasCue(r)).toBe(true)
   })
 
   it('not a random event\'s mini-incident, a reload into one, a ?variant URL, or no entry at all', () => {

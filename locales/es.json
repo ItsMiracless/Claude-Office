@@ -1225,8 +1225,7 @@
       "needsToken": "🔒 {command} necesita el token de autenticación de la oficina: ejecuta {script} desde la copia de la oficina, que lo envía (ver README › Chat)"
     },
     "agents": {
-      "starting": "empezando: {task}",
-      "done": "listo: {result}"
+      "starting": "empezando: {task}"
     },
     "recap": {
       "quiet": "📋 Resumen: día tranquilo hasta ahora, nada en los registros todavía. Disfrútalo mientras dure.",

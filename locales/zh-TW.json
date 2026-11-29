@@ -1204,8 +1204,7 @@
       "needsToken": "🔒 {command} 需要辦公室 auth token — 請在辦公室專案目錄執行 {script}，它會附上 token（見 README › Chat）"
     },
     "agents": {
-      "starting": "開始：{task}",
-      "done": "完成：{result}"
+      "starting": "開始：{task}"
     },
     "recap": {
       "quiet": "📋 回顧：今天到目前為止很平靜 — 還沒有任何紀錄。好好享受吧。",

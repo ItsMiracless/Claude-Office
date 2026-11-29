@@ -1223,8 +1223,7 @@
       "needsToken": "🔒 {command} için ofis auth token'ı gerekir — ofis checkout'undan {script} çalıştır, token'ı o gönderir (bkz. README › Chat)"
     },
     "agents": {
-      "starting": "başlıyor: {task}",
-      "done": "bitti: {result}"
+      "starting": "başlıyor: {task}"
     },
     "recap": {
       "quiet": "📋 Özet: bugün şimdiye kadar sakin — kayıtlarda henüz bir şey yok. Tadını çıkarın.",

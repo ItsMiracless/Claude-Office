@@ -1202,8 +1202,7 @@
       "needsToken": "🔒 {command} にはオフィスの認証トークンが必要です — オフィスのチェックアウトから {script} を実行すると送信されます（README › Chat を参照）"
     },
     "agents": {
-      "starting": "開始：{task}",
-      "done": "完了：{result}"
+      "starting": "開始：{task}"
     },
     "recap": {
       "quiet": "📋 まとめ：今日はここまで静か — まだ記録なし。今のうちに満喫して。",

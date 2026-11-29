@@ -1223,8 +1223,7 @@
       "needsToken": "🔒 {command} 需要办公室认证令牌 — 在办公室代码目录里运行 {script}，它会带上令牌（见 README › Chat）"
     },
     "agents": {
-      "starting": "开始：{task}",
-      "done": "完成：{result}"
+      "starting": "开始：{task}"
     },
     "recap": {
       "quiet": "📋 回顾：今天到目前为止很安静 — 什么都还没发生。且行且珍惜。",

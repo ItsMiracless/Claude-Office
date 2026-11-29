@@ -1202,8 +1202,7 @@
       "needsToken": "🔒 {command}에는 사무실 인증 토큰이 필요해요 — 사무실 체크아웃에서 {script}을(를) 실행하면 함께 보내요 (README › Chat 참고)"
     },
     "agents": {
-      "starting": "시작: {task}",
-      "done": "완료: {result}"
+      "starting": "시작: {task}"
     },
     "recap": {
       "quiet": "📋 요약: 오늘은 아직 조용해요 — 기록된 게 없어요. 즐길 수 있을 때 즐기세요.",
