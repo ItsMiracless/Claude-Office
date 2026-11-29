@@ -64,7 +64,7 @@ describe('roster (shared/staff.js)', () => {
     expect(list.find(m => m.agentType === 'airbnb-analis')).toMatchObject({ name: 'Valen', title: 'AirBNB' })
     expect(list.some(m => m.agentType === 'bebong')).toBe(false)
     expect(list.find(m => m.agentType === 'tools-officer')).toMatchObject({ name: 'Theo', title: 'Tools Officer', role: 'typescript-pro' })
-    // The Properti Pontianak team, on faces the Website team does not wear
+    // The TM Property team, on faces the Website team does not wear
     expect(list.find(m => m.agentType === 'properti-designer')).toMatchObject({ name: 'Nadia', title: 'Desainer Properti', role: 'performance-engineer' })
     expect(list.find(m => m.agentType === 'properti-engineer')).toMatchObject({ name: 'Kevin', title: 'Engineer Properti', role: 'security-auditor' })
     expect(list.find(m => m.agentType === 'properti-konten')).toMatchObject({ name: 'Mira', title: 'Konten & SEO Properti', role: 'prompt-engineer' })
