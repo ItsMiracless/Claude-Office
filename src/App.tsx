@@ -1604,7 +1604,7 @@ const App: React.FC = () => {
   // The room itself: the desktop window's centre, or all a viewer page shows
   const scene = (
         <div
-          className={`room-container${flickering ? ' flickering' : ''}${variant === 'incident' && officeInView ? ' incident' : ''}${officeInView ? ' floorplan' : ''}${officeInView && effectivePhase === 'night' ? ' night' : ''}`}
+          className={`room-container${flickering ? ' flickering' : ''}${variant === 'incident' && officeInView ? ' incident' : ''}${officeInView ? ' floorplan' : ''}`}
           style={{
             aspectRatio: '4800/3584',
             width: '100%',

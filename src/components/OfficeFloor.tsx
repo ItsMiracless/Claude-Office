@@ -324,10 +324,12 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
 
   return (
     <svg
-      className={`office-floor theme-${theme}`}
+      // Why by the night value and not the phase: at dusk the wash is half in, and the header must read on it
+      className={`office-floor theme-${theme}${night > 0.5 ? ' is-night' : ''}`}
       viewBox={`0 0 ${STAGE_W} ${STAGE_H}`}
       preserveAspectRatio="none"
-      aria-hidden="true"
+      role="img"
+      aria-label={`${FLOOR_PLAN.title}: ${layout.cells.filter(c => c.zone.label).map(c => c.zone.label).join(', ')}`}
       data-testid="office-floor"
     >
       <defs>

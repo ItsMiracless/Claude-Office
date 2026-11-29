@@ -23,7 +23,7 @@
 .office-floor .of-subtitle {
   font: 600 19px/1 'Inter', 'Segoe UI', system-ui, sans-serif;
   letter-spacing: 0.24em;
-  fill: #6B6F78;
+  fill: #4F545C; /* 6.5:1 on the day ground, 5.8:1 on Dunder Mifflin's */
 }
 
 .office-floor .of-chip-box {
@@ -48,6 +48,6 @@
   transform-origin: 0 0;
 }
 
-/* Night: the header stays legible on the dark ground */
-.room-container.floorplan.night .office-floor .of-title { fill: #E8ECF4; }
-.room-container.floorplan.night .office-floor .of-subtitle { fill: #9AA3B5; }
+/* Night: the header stays legible on the dark ground (6.8:1) */
+.office-floor.is-night .of-title { fill: #E8ECF4; }
+.office-floor.is-night .of-subtitle { fill: #9AA3B5; }
