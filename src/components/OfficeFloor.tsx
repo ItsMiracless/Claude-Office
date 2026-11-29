@@ -3,30 +3,39 @@
  * walled rooms along the back and open division pods in front (src/floorPlan.ts).
  *
  * Everything here is the ground the pixel sprites stand on: the slab, the
- * two back walls with their windows and the door to the corridor, each
+ * two back walls with their glass onto the city and the door to the corridor, each
  * pod's pastel floor and name chip, the rooms' low glass walls, and the
  * things that are not sprites (sofas, rugs, shelves, stairs, the task
  * board's whiteboard, the TV, the poster, the extinguisher). Desks, chairs,
  * plants, the coffee machine and the people are sprites drawn on top by
  * App.tsx, at the positions the same layout gives them.
  *
- * Day and night: one drawing, with a night wash and warm lamp pools faded in
- * by `night` (0 day ... 1 night) like the old picture's crossfade. The Dunder
+ * Day and night: one drawing whose palette is blended from a light look (day)
+ * to a dark one (night) by `night` (0 day ... 1 night), with a night wash, the
+ * city's windows lit by the same value, and the pendant lamps, a dawn glow and a
+ * sunset glow from `light` (src/officeLight.ts: the local clock, or the title
+ * bar's DAY / NIGHT lock). The Dunder
  * Mifflin theme swaps the palette (beige walls, worn carpet). A season adds
  * its garland along the top of the back walls.
  */
 
 import React, { useMemo } from 'react'
 import {
-  OFFICE_LAYOUT, FLOOR_PLAN, STAGE_W, STAGE_H, WALL_H, DOOR_HALF, DOOR_HEIGHT, DOOR_SIDE, toStage, chipAnchor,
-  type Cell, type FloorTone, type OfficeLayout, type Projection,
+  OFFICE_LAYOUT, FLOOR_PLAN, STAGE_W, STAGE_H, WALL_H, DOOR_HALF, DOOR_HEIGHT, DOOR_SIDE, toStage,
+  type Cell, type ChipPlace, type FloorTone, type OfficeLayout, type Projection,
 } from '../floorPlan'
 import type { TvMode } from '../roomLife'
+import type { OfficeLight } from '../officeLight'
+import type { DayPhase } from '../daylight'
 import '../styles/office-floor.css'
 
 interface OfficeFloorProps {
   /** 0 day ... 1 night */
   night: number
+  /** The sky's dawn and sunset glow and the pendant lamps (src/officeLight.ts); without it they follow `night` */
+  light?: Pick<OfficeLight, 'dawn' | 'dusk' | 'lamps'> & { phase?: DayPhase }
+  /** The time the wall clock shows (App's light clock, so ?clock= moves it too); now by default */
+  clock?: Date
   /** 'office' is the Dunder Mifflin theme */
   theme: 'default' | 'office'
   /** The holiday or quarter in force (src/season.ts), or null for none */
@@ -70,12 +79,30 @@ function mix(a: string, b: string, t: number): string {
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')
 }
 
-// Dark by default (Irvin: nyaman di mata, tidak menyilaukan): a charcoal-navy
-// building, the pods' colours as deep muted versions of themselves, smoky
-// glass, and the warmth left to the lamps, the sofa and the lit monitors.
+// Two looks, blended by the light (src/officeLight.ts): bright by day (Irvin:
+// mode terang benar-benar terang: a pale floor and walls, the pods in clear
+// pastels) and dark by night (nyaman di mata, tidak menyilaukan: a charcoal-navy
+// building, the pods' colours deep and muted, the warmth left to the lamps)
 const DARK_BASE = '#1A1F2B'
 
-const DAY: Palette = {
+const LIGHT: Palette = {
+  // The void round the building stays navy by day too, as round the Lunch room's picture: the room
+  // is what turns light, and the header always reads on a dark ground (Sasha: 2:1 at dusk)
+  ground: ['#1C2434', '#232C3E'],
+  slabTop: '#E6E9EE',
+  slabLeft: '#B7BFCB',
+  slabRight: '#A3ACB9',
+  wallFace: '#F1F3F6',
+  wallSide: '#E2E6EC',
+  wallCap: '#C2C9D3',
+  glass: 'rgba(120,160,205,0.16)',
+  pane: '#8FB2D6',
+  paneFrame: '#9AA5B4',
+  door: '#8C6646',
+  tone: t => mix(TONES[t], '#FFFFFF', 0.12),
+}
+
+const DARK: Palette = {
   ground: ['#12151C', '#191E28'],
   slabTop: '#242B38',
   slabLeft: '#1A1F29',
@@ -88,6 +115,22 @@ const DAY: Palette = {
   paneFrame: '#4A5566',
   door: '#6E5038',
   tone: t => mix(TONES[t], DARK_BASE, 0.6),
+}
+
+// Dunder Mifflin by day: beige walls and a grey carpet under the fluorescent tubes
+const DM_LIGHT: Palette = {
+  ground: ['#211D17', '#29241C'],
+  slabTop: '#BFC1BE',
+  slabLeft: '#9C9E9B',
+  slabRight: '#8B8D8A',
+  wallFace: '#D9CDB4',
+  wallSide: '#CDBFA4',
+  wallCap: '#B3A386',
+  glass: 'rgba(230,214,180,0.14)',
+  pane: '#9DB3BE',
+  paneFrame: '#A89A80',
+  door: '#7A5B3E',
+  tone: t => mix(TONES[t], '#BFC1BE', 0.35),
 }
 
 // Dunder Mifflin, after dark: brown-beige walls and a worn grey carpet
@@ -104,6 +147,71 @@ const DM: Palette = {
   paneFrame: '#5F5646',
   door: '#5E4630',
   tone: t => mix(TONES[t], '#3A3D3F', 0.68),
+}
+
+/** The palette at a night level: every colour mixed from the light look to the dark one */
+function blendPalette(day: Palette, dark: Palette, night: number): Palette {
+  const t = Math.max(0, Math.min(1, night))
+  if (t === 0) return day
+  if (t === 1) return dark
+  return {
+    ground: [mix(day.ground[0], dark.ground[0], t), mix(day.ground[1], dark.ground[1], t)],
+    slabTop: mix(day.slabTop, dark.slabTop, t),
+    slabLeft: mix(day.slabLeft, dark.slabLeft, t),
+    slabRight: mix(day.slabRight, dark.slabRight, t),
+    wallFace: mix(day.wallFace, dark.wallFace, t),
+    wallSide: mix(day.wallSide, dark.wallSide, t),
+    wallCap: mix(day.wallCap, dark.wallCap, t),
+    glass: t < 0.5 ? day.glass : dark.glass,
+    pane: mix(day.pane, dark.pane, t),
+    paneFrame: mix(day.paneFrame, dark.paneFrame, t),
+    door: mix(day.door, dark.door, t),
+    tone: tone => mix(day.tone(tone), dark.tone(tone), t),
+  }
+}
+
+/** The day sky through the glass: blue at noon, peach at dawn, orange at sunset (top, bottom) */
+function daySky(theme: 'default' | 'office', dawn: number, dusk: number): [string, string] {
+  let top = theme === 'office' ? '#8FA3AE' : '#78AEE3'
+  let bottom = theme === 'office' ? '#C7CFC9' : '#CFE6F8'
+  top = mix(top, '#9FB0D8', dawn); bottom = mix(bottom, '#F7C9A6', dawn)
+  top = mix(top, '#7C6BB0', dusk); bottom = mix(bottom, '#FF9A4A', dusk)
+  return [top, bottom]
+}
+
+/** WCAG relative luminance of a #rrggbb colour */
+function luminance(hex: string): number {
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m)
+  return (x + 0.05) / (y + 0.05)
+}
+
+/** The room's colour wash for each part of the day (office.css .day-overlay), as colour and strength */
+const DAY_OVERLAY: Record<DayPhase, [string, number]> = {
+  dawn: ['#FFB464', 0.06], morning: ['#FFDC96', 0.02], afternoon: ['#000000', 0],
+  evening: ['#FF8C32', 0.06], dusk: ['#B4501E', 0.1], night: ['#00001E', 0.18],
+}
+
+/**
+ * The header's colours, picked from the ground they actually sit on: the ground
+ * gradient near its top, under the night ground and the day overlay. Why
+ * computed: at dusk and dawn the ground passes through mid-grey, where a fixed
+ * light or dark title fell to 2:1 (Sasha). The title takes whichever of near-white
+ * and near-black reads better (at least 4.6:1 by the maths); the subtitle is the
+ * same ink softened toward the ground only as far as 7:1 allows (thin 19-unit
+ * capitals measure lower on screen than the maths, so the margin is wide).
+ */
+function headerInk(ground: string, night: number, phase: DayPhase | undefined): { title: string; subtitle: string } {
+  let bg = mix(ground, '#05070C', Math.max(0, Math.min(1, night)) * 0.6)
+  if (phase) { const [c, a] = DAY_OVERLAY[phase]; bg = mix(bg, c, a) }
+  const light = '#F4F6FA', dark = '#10151F'
+  const title = contrast(light, bg) >= contrast(dark, bg) ? light : dark
+  let subtitle = title
+  for (let k = 0.45; k > 0; k -= 0.05) { const c = mix(title, bg, k); if (contrast(c, bg) >= 7) { subtitle = c; break } }
+  return { title, subtitle }
 }
 
 /** The garland's colours per season (src/seasonNames.ts) */
@@ -240,21 +348,213 @@ function GlassWalls({ P, cell, pal }: { P: Projection; cell: Cell; pal: Palette 
   )
 }
 
-/** The name on a zone: a white chip at its front edge (or its side, chipAnchor), capitals spaced wide */
-function Chip({ P, cell }: { P: Projection; cell: Cell }) {
-  if (!cell.zone.label) return null
-  const anchor = chipAnchor(cell)
-  const corner = toStage(P, anchor.u, anchor.v)
+/** The name on a zone: a dark chip hung where it covers no sprite (floorPlan.ts placeChips), capitals spaced wide */
+function Chip({ cell, place }: { cell: Cell; place: ChipPlace }) {
   const text = cell.zone.label.toUpperCase()
-  // Why measured by hand: an SVG cannot size a box to its text before layout; 13.2 units a capital at this size and spacing
-  const w = text.length * 13.2 + 46
-  const x = corner.x - w / 2
-  const y = corner.y + 6
+  const { x, y, w, h } = place
   return (
     <g className="of-chip" data-zone={cell.zone.id}>
-      <rect x={x} y={y} width={w} height={34} rx={17} className="of-chip-box" />
-      <circle cx={x + 19} cy={y + 17} r={6} fill={TONES[cell.zone.tone]} />
+      <rect x={x} y={y} width={w} height={h} rx={h / 2} className="of-chip-box" />
+      <circle cx={x + 19} cy={y + h / 2} r={6} fill={TONES[cell.zone.tone]} />
       <text x={x + 32} y={y + 22.5} className="of-chip-text">{text}</text>
+    </g>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// The city through the glass, the lamps and the wall things (after the Lunch
+// room's picture: a glass wall onto a lit-up city, linear pendant lamps with a
+// warm pool under each, a clock and a cork board by the door, a tiled floor)
+// ---------------------------------------------------------------------------
+
+/** The glass runs: from just above the skirting to just under the wall cap */
+const GLASS_Z0 = 12
+const GLASS_Z1 = WALL_H - 12
+
+/** A small seeded random (mulberry32), so the skyline is the same on every render and every machine */
+function seeded(seed: number) {
+  let t = seed >>> 0
+  return () => {
+    t = (t + 0x6D2B79F5) >>> 0
+    let r = Math.imul(t ^ (t >>> 15), 1 | t)
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** The city behind one back wall, as a few path strings (one element per layer, not one per window) */
+interface CityPaths { sky: string; far: string; near: string; winFar: string; winNear: string; lit: string; litWarm: string; stars: string; mullions: string; frames: string; glare: string }
+
+/**
+ * Lay out the skyline seen through a back wall's glass runs.
+ * @param at a point on the wall: t along it (floor units), z up it (stage units)
+ * @param runs the glass runs along the wall [t0, t1]
+ * @param seed the skyline's seed (one per wall, so the two walls differ)
+ */
+function buildCity(at: (t: number, z: number) => Pt, runs: [number, number][], seed: number): CityPaths {
+  const rnd = seeded(seed)
+  const f = (n: number) => n.toFixed(1)
+  const quad = (t0: number, t1: number, z0: number, z1: number) => {
+    const a = at(t0, z0), b = at(t1, z0), c = at(t1, z1), d = at(t0, z1)
+    return `M${f(a.x)} ${f(a.y)}L${f(b.x)} ${f(b.y)}L${f(c.x)} ${f(c.y)}L${f(d.x)} ${f(d.y)}Z`
+  }
+  const o: CityPaths = { sky: '', far: '', near: '', winFar: '', winNear: '', lit: '', litWarm: '', stars: '', mullions: '', frames: '', glare: '' }
+  for (const [r0, r1] of runs) {
+    o.sky += quad(r0, r1, GLASS_Z0, GLASS_Z1)
+    o.frames += quad(r0, r1, GLASS_Z0, GLASS_Z1)
+    // Stars high over the towers, a handful a run
+    for (let i = 0; i < Math.round((r1 - r0) * 0.9); i++) {
+      const p = at(r0 + rnd() * (r1 - r0), GLASS_Z1 - 4 - rnd() * 22)
+      o.stars += `M${f(p.x)} ${f(p.y)}h1.6v1.6h-1.6Z`
+    }
+    // Two rows of towers: taller pale ones far off, lower dark ones in front
+    for (const layer of ['far', 'near'] as const) {
+      let t = r0 - rnd() * 0.6
+      while (t < r1) {
+        const w = layer === 'far' ? 0.9 + rnd() * 1.4 : 0.7 + rnd() * 1.2
+        const t0 = Math.max(r0, t), t1 = Math.min(r1, t + w)
+        const h = layer === 'far' ? 34 + rnd() * 56 : 14 + rnd() * 40
+        const top = Math.min(GLASS_Z1 - 6, GLASS_Z0 + h)
+        if (t1 - t0 > 0.25) {
+          if (layer === 'far') o.far += quad(t0, t1, GLASS_Z0, top); else o.near += quad(t0, t1, GLASS_Z0, top)
+          // Windows: a grid on the tower's face; at night some of them are lit
+          const colW = layer === 'far' ? 0.26 : 0.34
+          for (let c = t0 + 0.14; c + colW * 0.5 < t1 - 0.08; c += colW) {
+            for (let z = top - 6; z > GLASS_Z0 + 4; z -= layer === 'far' ? 6 : 8) {
+              const win = quad(c, c + colW * 0.5, z - (layer === 'far' ? 2.6 : 3.6), z)
+              if (layer === 'far') o.winFar += win; else o.winNear += win
+              const p = rnd()
+              if (p < (layer === 'far' ? 0.3 : 0.42)) { if (p < 0.08) o.litWarm += win; else o.lit += win }
+            }
+          }
+        }
+        t += w + (layer === 'far' ? rnd() * 0.5 : 0.15 + rnd() * 0.6)
+      }
+    }
+    // Mullions: the run split into even panes, and one transom near the top
+    const n = Math.max(1, Math.round((r1 - r0) / 2.4))
+    for (let i = 1; i < n; i++) {
+      const t = r0 + ((r1 - r0) * i) / n
+      const a = at(t, GLASS_Z0), b = at(t, GLASS_Z1)
+      o.mullions += `M${f(a.x)} ${f(a.y)}L${f(b.x)} ${f(b.y)}`
+    }
+    const ta = at(r0, GLASS_Z1 - 22), tb = at(r1, GLASS_Z1 - 22)
+    o.mullions += `M${f(ta.x)} ${f(ta.y)}L${f(tb.x)} ${f(tb.y)}`
+    // A soft diagonal glare across the run
+    const g0 = r0 + (r1 - r0) * 0.18, gw = Math.min(1.4, (r1 - r0) * 0.25)
+    if (g0 + gw + 1.6 < r1) {
+      const g = [at(g0, GLASS_Z0), at(g0 + gw, GLASS_Z0), at(g0 + gw + 1.6, GLASS_Z1), at(g0 + 1.6, GLASS_Z1)]
+      o.glare += `M${g.map(q => `${f(q.x)} ${f(q.y)}`).join('L')}Z`
+    }
+  }
+  return o
+}
+
+/** Cut the stretch [from, to] of a wall into glass runs, leaving out what hangs on the wall */
+function glassRuns(from: number, to: number, keepClear: [number, number][], min = 2.2): [number, number][] {
+  const cuts = [...keepClear].sort((x, y) => x[0] - y[0])
+  const runs: [number, number][] = []
+  let t = from
+  for (const [a, b] of cuts) {
+    if (b <= t) continue
+    if (Math.min(a, to) - t >= min) runs.push([t, Math.min(a, to)])
+    t = Math.max(t, b)
+    if (t >= to) break
+  }
+  if (to - t >= min) runs.push([t, to])
+  return runs
+}
+
+/** The city through one wall's glass: a day sky and towers, and the night's with lit windows faded in over it */
+function CityGlass({ city, night, dusk, theme }: { city: CityPaths; night: number; dusk: number; theme: 'default' | 'office' }) {
+  const dm = theme === 'office'
+  // By day the towers are hazy blue-grey; a low sun warms them
+  const far = mix(dm ? '#8E9CA2' : '#93A9C2', '#B98A7A', dusk * 0.5)
+  const near = mix(dm ? '#6C777C' : '#6A819C', '#7A5A5E', dusk * 0.5)
+  return (
+    <g className="of-city">
+      <path d={city.sky} fill="url(#of-sky-day)" />
+      <path d={city.far} fill={far} />
+      <path d={city.winFar} fill="#E3ECF5" opacity={0.45} />
+      <path d={city.near} fill={near} />
+      <path d={city.winNear} fill="#EEF4FA" opacity={0.5} />
+      {/* The setting sun catches a few windows */}
+      {dusk > 0 && <path d={city.litWarm} fill="#FFC56E" opacity={dusk * 0.8} />}
+      {night > 0 && (
+        <g className="of-city-night" style={{ opacity: night }}>
+          <path d={city.sky} fill="url(#of-sky-night)" />
+          <path d={city.stars} fill="#DCE6F5" opacity={0.7} />
+          <path d={city.far} fill="#141D33" />
+          <path d={city.near} fill="#0A0F1B" />
+          <path d={city.lit} fill="#FFD27A" />
+          <path d={city.litWarm} fill="#FFF1C9" />
+        </g>
+      )}
+      <path d={city.glare} fill="#FFFFFF" opacity={0.07 - 0.04 * night} />
+      <path d={city.mullions} fill="none" stroke="#323B4A" strokeWidth={3} />
+      <path d={city.frames} fill="none" stroke="#3B4555" strokeWidth={4} strokeLinejoin="round" />
+    </g>
+  )
+}
+
+/** A linear pendant lamp over a room: two rods up into the dark, a slim bar, its warm underside and halo */
+function PendantLamp({ P, u, v, lamps }: { P: Projection; u: number; v: number; lamps: number }) {
+  const Z = 112
+  const halfLen = 2.8
+  const rod = (dv: number) => {
+    const a = up(toStage(P, u, v + dv), Z + 5), b = up(toStage(P, u, v + dv), Z + 60)
+    return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#7A8494" strokeWidth={2} strokeOpacity={0.75} />
+  }
+  const lit = [up(toStage(P, u - 0.25, v - halfLen), Z), up(toStage(P, u + 0.25, v - halfLen), Z), up(toStage(P, u + 0.25, v + halfLen), Z), up(toStage(P, u - 0.25, v + halfLen), Z)]
+  const mid = up(toStage(P, u, v), Z)
+  return (
+    <g className="of-pendant">
+      {rod(-halfLen + 0.6)}
+      {rod(halfLen - 0.6)}
+      <ellipse cx={mid.x} cy={mid.y + 10} rx={120} ry={42} fill="url(#of-halo)" style={{ opacity: lamps }} />
+      <IsoBox P={P} u0={u - 0.25} u1={u + 0.25} v0={v - halfLen} v1={v + halfLen} h={6} base={Z} top="#4A5363" left="#2E3540" right="#262C36" />
+      <polygon points={pts(lit)} fill="#FFD890" stroke="#FFE2A8" strokeWidth={2} style={{ opacity: 0.25 + 0.75 * lamps }} />
+    </g>
+  )
+}
+
+/** The wall clock on the right-hand wall, telling the real time (to the minute of the last render) */
+function WallClock({ c, now }: { c: Pt; now: Date }) {
+  const m = now.getMinutes(), h = (now.getHours() % 12) + m / 60
+  const hand = (turn: number, len: number) => ({ x2: Math.sin(turn * 2 * Math.PI) * len, y2: -Math.cos(turn * 2 * Math.PI) * len })
+  // Why skewY: the clock lies flat on the right-hand wall, whose floor line falls 1 in 2
+  return (
+    <g className="of-clock" transform={`translate(${c.x.toFixed(1)} ${c.y.toFixed(1)}) skewY(26.57)`}>
+      <circle r={17} fill="#20252E" />
+      <circle r={14} fill="#ECE6D8" />
+      {Array.from({ length: 12 }, (_, i) => { const p = hand(i / 12, 11.5); return <circle key={i} cx={p.x2} cy={p.y2} r={i % 3 === 0 ? 1.4 : 0.8} fill="#3A3F48" /> })}
+      <line x1={0} y1={0} {...hand(h / 12, 7.5)} stroke="#1E2228" strokeWidth={2.4} strokeLinecap="round" />
+      <line x1={0} y1={0} {...hand(m / 60, 11)} stroke="#1E2228" strokeWidth={1.6} strokeLinecap="round" />
+      <circle r={1.6} fill="#C8504A" />
+    </g>
+  )
+}
+
+/** A cork board with a few pinned notes, on the right-hand wall between u0 and u1 */
+function CorkBoard({ P, u0, u1 }: { P: Projection; u0: number; u1: number }) {
+  const notes: { du: number; z: number; w: number; fill: string }[] = [
+    { du: 0.5, z: 96, w: 1.0, fill: '#F2D15C' },
+    { du: 1.9, z: 88, w: 0.9, fill: '#F4F1E8' },
+    { du: 3.0, z: 98, w: 0.9, fill: '#F08C8C' },
+  ]
+  return (
+    <g className="of-cork">
+      <WallPanelU P={P} u0={u0 - 0.2} u1={u1 + 0.2} z0={54} z1={108} fill="#6B4A2E" />
+      <WallPanelU P={P} u0={u0} u1={u1} z0={58} z1={104} fill="#B98A55" />
+      {notes.map((n, i) => {
+        const pin = up(toStage(P, u0 + n.du + n.w / 2, 0), n.z - 3)
+        return (
+          <g key={i}>
+            <WallPanelU P={P} u0={u0 + n.du} u1={u0 + n.du + n.w} z0={n.z - 22} z1={n.z} fill={n.fill} />
+            <circle cx={pin.x} cy={pin.y} r={2.2} fill={i === 1 ? '#3B82C4' : '#C8323A'} />
+          </g>
+        )
+      })}
     </g>
   )
 }
@@ -263,8 +563,14 @@ function Chip({ P, cell }: { P: Projection; cell: Cell }) {
 // The floor
 // ---------------------------------------------------------------------------
 
-export default function OfficeFloor({ night, theme, season = null, layout = OFFICE_LAYOUT, layer = 'floor', tv = 'dashboard', bellKey = 0 }: OfficeFloorProps) {
-  const pal = theme === 'office' ? DM : DAY
+export default function OfficeFloor({ night, light, clock, theme, season = null, layout = OFFICE_LAYOUT, layer = 'floor', tv = 'dashboard', bellKey = 0 }: OfficeFloorProps) {
+  const pal = theme === 'office' ? blendPalette(DM_LIGHT, DM, night) : blendPalette(LIGHT, DARK, night)
+  const dawn = light?.dawn ?? 0
+  const dusk = light?.dusk ?? 0
+  const lamps = light?.lamps ?? night
+  const sky = daySky(theme, dawn, dusk)
+  // The header sits near the top of the ground gradient (y 50-130 of 1126)
+  const ink = headerInk(mix(pal.ground[0], pal.ground[1], 0.08), night, light?.phase)
   const P = layout.projection
   const { U, V } = P
 
@@ -277,38 +583,36 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
     const lounge = rooms.find(c => c.zone.props?.includes('sofa')) ?? rooms[0]
     const doorU = layout.door.u
 
-    // Windows: tall panes along both back walls, skipping the door and the board
+    // Glass along both back walls, kept clear of what hangs on them: the whiteboard,
+    // the TV, the lounge's poster and advent calendar; the door with its clock,
+    // cork board, extinguisher, bell and sign
     const loungeCell = rooms.find(c => c.zone.props?.includes('sofa'))
     const boardCell = rooms.find(c => c.zone.props?.includes('board'))
     const tvCell = rooms.find(c => c.zone.props?.includes('tv'))
-    const panesV: [number, number][] = []
-    for (let v = 1.2; v + 2.6 < V - 0.6; v += 3.6) {
-      // Kept clear: the whiteboard's wall, the TV, and the poster and advent calendar in the lounge
-      const clear: [number, number][] = []
-      if (boardCell) clear.push([boardCell.v0 + 0.8, boardCell.v1 - 0.8])
-      if (tvCell) clear.push([tvCell.v0 + 1.2, tvCell.v0 + 5.4])
-      if (loungeCell) clear.push([loungeCell.v1 - 7.2, loungeCell.v1 - 0.8])
-      const blocked = clear.some(([a, b]) => v + 2.6 > a && v < b)
-      if (!blocked) panesV.push([v, v + 2.6])
-    }
-    const panesU: [number, number][] = []
-    for (let u = 1.2; u + 2.6 < U - 0.6; u += 3.6) {
-      if (u + 2.6 > doorU - DOOR_SIDE - 2 && u < doorU + DOOR_SIDE + 9) continue
-      panesU.push([u, u + 2.6])
-    }
-    return { top, right, front, left, SLAB, cells, rooms, lounge, panesV, panesU, boardCell, tvCell, doorU }
+    const clearV: [number, number][] = []
+    if (boardCell) clearV.push([boardCell.v0 + 0.8, boardCell.v1 - 0.8])
+    if (tvCell) clearV.push([tvCell.v0 + 0.9, tvCell.v0 + 5.6])
+    if (loungeCell) clearV.push([loungeCell.v1 - 7.2, loungeCell.v1 - 0.6])
+    const runsV = glassRuns(0.8, V - 0.8, clearV)
+    const corkU: [number, number] = [doorU - DOOR_SIDE - 6.6, doorU - DOOR_SIDE - 2.2]
+    const runsU = glassRuns(0.8, U - 0.8, [[corkU[0] - 0.8, doorU + DOOR_SIDE + 9]])
+    const cityV = buildCity((t, z) => up(toStage(P, 0, t), z), runsV, 7)
+    const cityU = buildCity((t, z) => up(toStage(P, t, 0), z), runsU, 11)
+    const clockAt = up(toStage(P, doorU - DOOR_SIDE / 2 - 0.4, 0), 92)
+    // A pendant lamp over each back room, a little behind its middle
+    const pendants = rooms.map(c => ({ id: c.zone.id, u: c.u0 + (c.u1 - c.u0) * 0.42, v: (c.v0 + c.v1) / 2 }))
+    return { top, right, front, left, SLAB, cells, rooms, lounge, cityV, cityU, corkU, clockAt, pendants, boardCell, tvCell, doorU }
   }, [P, U, V, layout])
 
-  const { top, right, front, left, SLAB, cells, rooms, lounge, panesV, panesU, boardCell, tvCell, doorU } = statics
+  const { top, right, front, left, SLAB, cells, rooms, lounge, cityV, cityU, corkU, clockAt, pendants, boardCell, tvCell, doorU } = statics
   const garland = season ? GARLAND[season] : undefined
-  const nightPane = mix(pal.pane, '#0B1222', 0.75)
 
   if (layer === 'labels') {
     // Why a layer of its own: the desks of the row in front rise over a pod's
     // front edge, so chips drawn on the floor would be hidden behind them
     return (
       <svg className="office-floor office-floor-labels" viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} preserveAspectRatio="none" aria-hidden="true">
-        {cells.map(cell => <Chip key={`c-${cell.zone.id}`} P={P} cell={cell} />)}
+        {layout.chips.map(place => { const cell = layout.cells.find(c => c.zone.id === place.zoneId)!; return <Chip key={`c-${place.zoneId}`} cell={cell} place={place} /> })}
       </svg>
     )
   }
@@ -316,7 +620,7 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
   return (
     <svg
       // Why by the night value and not the phase: at dusk the wash is half in, and the header must read on it
-      className={`office-floor theme-${theme}${night > 0.5 ? ' is-night' : ''}`}
+      className={`office-floor theme-${theme}${night > 0.5 ? ' is-night' : ' is-light'}`}
       viewBox={`0 0 ${STAGE_W} ${STAGE_H}`}
       preserveAspectRatio="none"
       role="img"
@@ -328,6 +632,29 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
           <stop offset="0" stopColor={pal.ground[0]} />
           <stop offset="1" stopColor={pal.ground[1]} />
         </linearGradient>
+        <linearGradient id="of-sky-day" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={sky[0]} />
+          <stop offset="1" stopColor={sky[1]} />
+        </linearGradient>
+        <linearGradient id="of-sky-night" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1A2848" />
+          <stop offset="1" stopColor="#3A4C74" />
+        </linearGradient>
+        <radialGradient id="of-halo">
+          <stop offset="0" stopColor="#FFC877" stopOpacity="0.55" />
+          <stop offset="1" stopColor="#FFC877" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="of-pool">
+          <stop offset="0" stopColor="#FFC27A" stopOpacity="0.42" />
+          <stop offset="0.6" stopColor="#FFC27A" stopOpacity="0.14" />
+          <stop offset="1" stopColor="#FFC27A" stopOpacity="0" />
+        </radialGradient>
+        {/* Floor tiles: a two-by-two check in floor units, laid on the floor's own axes */}
+        <pattern id="of-tiles" patternUnits="userSpaceOnUse" width={2} height={2} patternTransform={`matrix(${2 * P.a} ${P.a} ${-2 * P.a} ${P.a} ${P.x0} ${P.y0})`}>
+          <rect x={0} y={0} width={1} height={1} fill={night > 0.5 ? '#FFFFFF' : '#1A2230'} opacity={night > 0.5 ? 0.035 : 0.045} />
+          <rect x={1} y={1} width={1} height={1} fill={night > 0.5 ? '#FFFFFF' : '#1A2230'} opacity={night > 0.5 ? 0.035 : 0.045} />
+          <path d="M0 0H2M0 1H2M0 0V2M1 0V2" stroke="#000000" strokeOpacity={night > 0.5 ? 0.22 : 0.12} strokeWidth={0.035} fill="none" />
+        </pattern>
         <radialGradient id="of-lamp">
           <stop offset="0" stopColor="#FFD9A0" stopOpacity="0.55" />
           <stop offset="1" stopColor="#FFD9A0" stopOpacity="0" />
@@ -339,31 +666,25 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
 
       {/* The header line, in the empty corner above the left-hand wall */}
       <g className="of-header">
-        <text x={64} y={92} className="of-title">{FLOOR_PLAN.title}</text>
-        <text x={64} y={126} className="of-subtitle">{FLOOR_PLAN.subtitle.toUpperCase()} · {layout.desks.length} MEJA · {cells.filter(c => c.kind !== 'spare').length} RUANG</text>
+        <text x={64} y={92} className="of-title" style={{ fill: ink.title }}>{FLOOR_PLAN.title}</text>
+        <text x={64} y={126} className="of-subtitle" style={{ fill: ink.subtitle }}>{FLOOR_PLAN.subtitle.toUpperCase()} · {layout.desks.length} MEJA · {cells.filter(c => c.kind !== 'spare').length} RUANG</text>
       </g>
 
       {/* The slab: its two front faces, then its top */}
       <polygon points={pts([left, front, up(front, -SLAB), up(left, -SLAB)])} fill={pal.slabLeft} />
       <polygon points={pts([front, right, up(right, -SLAB), up(front, -SLAB)])} fill={pal.slabRight} />
       <polygon points={pts([top, right, front, left])} fill={pal.slabTop} />
+      <polygon points={pts([top, right, front, left])} fill="url(#of-tiles)" />
       {theme === 'office' && <polygon points={pts([top, right, front, left])} fill="url(#of-ground)" opacity={0.08} />}
 
       {/* The back walls, their windows and the door */}
       <polygon points={pts([left, top, up(top, WALL_H), up(left, WALL_H)])} fill={pal.wallFace} />
       <polygon points={pts([top, right, up(right, WALL_H), up(top, WALL_H)])} fill={pal.wallSide} />
-      {panesV.map(([v0, v1], i) => (
-        <g key={`pv${i}`}>
-          <WallPanelV P={P} v0={v0} v1={v1} z0={34} z1={WALL_H - 20} fill={pal.pane} stroke={pal.paneFrame} />
-          <WallPanelV P={P} v0={v0} v1={v1} z0={34} z1={WALL_H - 20} fill={nightPane} className="of-night-pane" />
-        </g>
-      ))}
-      {panesU.map(([u0, u1], i) => (
-        <g key={`pu${i}`}>
-          <WallPanelU P={P} u0={u0} u1={u1} z0={34} z1={WALL_H - 20} fill={pal.pane} stroke={pal.paneFrame} />
-          <WallPanelU P={P} u0={u0} u1={u1} z0={34} z1={WALL_H - 20} fill={nightPane} className="of-night-pane" />
-        </g>
-      ))}
+      {/* The glass walls onto the city, and a skirting along the foot of both walls */}
+      <CityGlass city={cityV} night={night} dusk={dusk} theme={theme} />
+      <CityGlass city={cityU} night={night} dusk={dusk} theme={theme} />
+      <polygon points={pts([left, top, up(top, 6), up(left, 6)])} fill={pal.wallCap} opacity={0.55} />
+      <polygon points={pts([top, right, up(right, 6), up(top, 6)])} fill={pal.wallCap} opacity={0.45} />
       {/* Wall caps */}
       <polyline points={pts([up(left, WALL_H), up(top, WALL_H), up(right, WALL_H)])} fill="none" stroke={pal.wallCap} strokeWidth={8} strokeLinejoin="round" strokeLinecap="round" />
       {garland && (
@@ -383,6 +704,9 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
       {/* The fire extinguisher and the bell either side of the door, clear of its click target */}
       {(() => { const p = up(toStage(P, doorU - DOOR_SIDE, 0), 20); return <g><rect x={p.x - 8} y={p.y - 44} width={16} height={44} rx={6} fill="#D93A35" /><rect x={p.x - 4} y={p.y - 52} width={8} height={9} rx={2} fill="#3A3A3A" /></g> })()}
       {(() => { const p = up(toStage(P, doorU + DOOR_SIDE, 0), 86); return <g key={`bell-${bellKey}`} className={bellKey > 0 ? 'of-bell ringing' : 'of-bell'} style={{ transformOrigin: `${p.x}px ${p.y - 14}px` }}><path d={`M ${p.x - 12} ${p.y + 10} Q ${p.x - 12} ${p.y - 14} ${p.x} ${p.y - 14} Q ${p.x + 12} ${p.y - 14} ${p.x + 12} ${p.y + 10} Z`} fill="#E2B340" /><circle cx={p.x} cy={p.y + 13} r={4} fill="#B8892A" /></g> })()}
+
+      <WallClock c={clockAt} now={clock ?? new Date()} />
+      <CorkBoard P={P} u0={corkU[0]} u1={corkU[1]} />
 
       {/* The task board's whiteboard in the manager's room (TaskBoard draws its notes on it) */}
       {boardCell && (
@@ -449,13 +773,17 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
 
       {/* Night: the plan dims, the windows go dark, and lamps light each zone */}
       <polygon points={pts([up(left, WALL_H + 8), up(top, WALL_H + 8), up(right, WALL_H + 8), right, up(right, -SLAB), up(front, -SLAB), up(left, -SLAB)])} className="of-night" style={{ opacity: night * 0.38 }} />
-      <g style={{ opacity: 0.45 + 0.55 * night }} className="of-lamps">
+      {/* Dawn's pink and the low sun's orange over the room */}
+      {dawn + dusk > 0 && <polygon points={pts([up(left, WALL_H + 8), up(top, WALL_H + 8), up(right, WALL_H + 8), right, up(right, -SLAB), up(front, -SLAB), up(left, -SLAB)])} fill={dusk >= dawn ? '#FFB877' : '#FFC9B8'} style={{ opacity: (dusk >= dawn ? 0.42 : 0.3) * Math.max(dawn, dusk), mixBlendMode: 'multiply' }} />}
+      <g style={{ opacity: 0.1 + 0.9 * lamps }} className="of-lamps">
         {cells.filter(c => c.kind !== 'spare').map(c => {
           const m = toStage(P, (c.u0 + c.u1) / 2, (c.v0 + c.v1) / 2)
           return <ellipse key={c.zone.id} cx={m.x} cy={m.y} rx={210} ry={105} fill="url(#of-lamp)" />
         })}
+        {/* The warm pool on the floor under each pendant */}
+        {pendants.map(l => { const m = toStage(P, l.u + 0.6, l.v); return <ellipse key={`pool-${l.id}`} cx={m.x} cy={m.y} rx={170} ry={85} fill="url(#of-pool)" /> })}
       </g>
-      <style>{`.office-floor .of-night-pane { opacity: ${night}; }`}</style>
+      {pendants.map(l => <PendantLamp key={`lamp-${l.id}`} P={P} u={l.u} v={l.v} lamps={lamps} />)}
     </svg>
   )
 }
