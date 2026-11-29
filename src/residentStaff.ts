@@ -59,6 +59,11 @@ export function staffMember(agentType: string | undefined): StaffMember | undefi
   return agentType ? roster.find(m => m.agentType === agentType) : undefined
 }
 
+/** The roster member who plays a project's main session (`mainSessionProjects`), if any */
+export function staffForProject(project: string | undefined): StaffMember | undefined {
+  return project ? roster.find(m => m.mainSessionProjects?.includes(project)) : undefined
+}
+
 export function staffAgentId(agentType: string): string {
   return `${STAFF_PREFIX}${agentType}`
 }

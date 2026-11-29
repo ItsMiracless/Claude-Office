@@ -14,7 +14,9 @@
  * Each member: { agentType, name, title?, role?, manager? } — `agentType` is
  * the subagent_type Claude Code reports (what a real spawn is matched on),
  * `role` the desk / sprite it borrows (default general-purpose), `title` a
- * short job title for its tooltip, `manager` a team lead who does rounds.
+ * short job title for its tooltip, `manager` a team lead who does rounds,
+ * `mainSessionProjects` the projects whose main Claude Code session this member
+ * plays instead of a Claude of its own (["claude-workspace"]: Elaine).
  *
  * Pure: the page (bundled) and the server (GET /config) share it.
  */
@@ -41,6 +43,10 @@ export function normalizeStaffMember(raw) {
   const title = text(raw.title)
   if (title) member.title = title
   if (raw.manager === true) member.manager = true
+  const projects = Array.isArray(raw.mainSessionProjects)
+    ? raw.mainSessionProjects.map(p => text(p, 80)).filter(Boolean).slice(0, 20)
+    : []
+  if (projects.length) member.mainSessionProjects = projects
   return member
 }
 

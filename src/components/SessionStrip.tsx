@@ -24,6 +24,7 @@ import { Agent, SessionInfo } from '../types'
 import { claudeSessions, isMainAgent, mainTone, mainPillText, shortModel, projectFromCwd, type PillTone } from '../mainState'
 import { clientLabel } from '../tools'
 import { t, useT } from '../i18n'
+import { staffForProject } from '../residentStaff'
 
 // Main-thread activity counts as "busy" for this long after the last tool call
 // (only used while no main record has arrived — an old server)
@@ -42,6 +43,9 @@ interface SessionStripProps {
 /** What the pill is labelled: the title, the registry name for an unhooked session, else the project */
 export function pillLabel(session: SessionInfo): string {
   if (session.title) return session.title
+  // A project a resident staff member plays (claude-workspace: Elaine) carries that member's name
+  const lead = staffForProject(session.project ?? projectFromCwd(session.cwd))
+  if (lead) return lead.name
   if (session.hooked === false) return session.registry?.name ?? session.project ?? projectFromCwd(session.cwd) ?? session.id.slice(0, 8)
   return session.project ?? session.id.slice(0, 8)
 }

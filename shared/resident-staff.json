@@ -1,5 +1,5 @@
 [
-  { "agentType": "elaine",                  "name": "Elaine",   "title": "Kepala Tim",       "role": "ai-engineer",          "manager": true },
+  { "agentType": "elaine",                  "name": "Elaine",   "title": "Kepala Tim",       "role": "ai-engineer",          "manager": true, "mainSessionProjects": ["claude-workspace"] },
   { "agentType": "pajak-analis-data",       "name": "Bebong",   "title": "Analis Pajak",     "role": "database-architect" },
   { "agentType": "pajak-riset-regulasi",    "name": "Ricky",    "title": "Riset Pajak",      "role": "architect-reviewer" },
   { "agentType": "pajak-sp2dk-pemeriksaan", "name": "Robin",    "title": "SP2DK",            "role": "security-auditor" },
@@ -10,5 +10,6 @@
   { "agentType": "ui-ux-designer",          "name": "Adel",     "title": "UI/UX Designer",   "role": "frontend-developer" },
   { "agentType": "backend-senior-engineer", "name": "Linglong", "title": "Backend Engineer", "role": "code-reviewer" },
   { "agentType": "researcher",              "name": "Researcher", "title": "Riset Tools",    "role": "test-engineer" },
-  { "agentType": "qa-security-reviewer",    "name": "Sasha",    "title": "QA & Security",    "role": "debugger" }
+  { "agentType": "qa-security-reviewer",    "name": "Sasha",    "title": "QA & Security",    "role": "debugger" },
+  { "agentType": "tools-officer",           "name": "Theo",     "title": "Tools Officer",    "role": "typescript-pro" }
 ]
