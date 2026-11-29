@@ -10,9 +10,11 @@
  * plants, the coffee machine and the people are sprites drawn on top by
  * App.tsx, at the positions the same layout gives them.
  *
- * Day and night: one drawing, with a night wash and warm lamp pools faded in
- * by `night` (0 day ... 1 night) like the old picture's crossfade; the city through
- * the glass lights its windows by the same value. The Dunder
+ * Day and night: one drawing whose palette is blended from a light look (day)
+ * to a dark one (night) by `night` (0 day ... 1 night), with a night wash, the
+ * city's windows lit by the same value, and the pendant lamps, a dawn glow and a
+ * sunset glow from `light` (src/officeLight.ts: the local clock, or the title
+ * bar's DAY / NIGHT lock). The Dunder
  * Mifflin theme swaps the palette (beige walls, worn carpet). A season adds
  * its garland along the top of the back walls.
  */
@@ -23,11 +25,14 @@ import {
   type Cell, type ChipPlace, type FloorTone, type OfficeLayout, type Projection,
 } from '../floorPlan'
 import type { TvMode } from '../roomLife'
+import type { OfficeLight } from '../officeLight'
 import '../styles/office-floor.css'
 
 interface OfficeFloorProps {
   /** 0 day ... 1 night */
   night: number
+  /** The sky's dawn and sunset glow and the pendant lamps (src/officeLight.ts); without it they follow `night` */
+  light?: Pick<OfficeLight, 'dawn' | 'dusk' | 'lamps'>
   /** 'office' is the Dunder Mifflin theme */
   theme: 'default' | 'office'
   /** The holiday or quarter in force (src/season.ts), or null for none */
@@ -71,12 +76,28 @@ function mix(a: string, b: string, t: number): string {
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')
 }
 
-// Dark by default (Irvin: nyaman di mata, tidak menyilaukan): a charcoal-navy
-// building, the pods' colours as deep muted versions of themselves, smoky
-// glass, and the warmth left to the lamps, the sofa and the lit monitors.
+// Two looks, blended by the light (src/officeLight.ts): bright by day (Irvin:
+// mode terang benar-benar terang: a pale floor and walls, the pods in clear
+// pastels) and dark by night (nyaman di mata, tidak menyilaukan: a charcoal-navy
+// building, the pods' colours deep and muted, the warmth left to the lamps)
 const DARK_BASE = '#1A1F2B'
 
-const DAY: Palette = {
+const LIGHT: Palette = {
+  ground: ['#C6CFDB', '#D5DCE6'],
+  slabTop: '#E6E9EE',
+  slabLeft: '#B7BFCB',
+  slabRight: '#A3ACB9',
+  wallFace: '#F1F3F6',
+  wallSide: '#E2E6EC',
+  wallCap: '#C2C9D3',
+  glass: 'rgba(120,160,205,0.16)',
+  pane: '#8FB2D6',
+  paneFrame: '#9AA5B4',
+  door: '#8C6646',
+  tone: t => mix(TONES[t], '#FFFFFF', 0.12),
+}
+
+const DARK: Palette = {
   ground: ['#12151C', '#191E28'],
   slabTop: '#242B38',
   slabLeft: '#1A1F29',
@@ -89,6 +110,22 @@ const DAY: Palette = {
   paneFrame: '#4A5566',
   door: '#6E5038',
   tone: t => mix(TONES[t], DARK_BASE, 0.6),
+}
+
+// Dunder Mifflin by day: beige walls and a grey carpet under the fluorescent tubes
+const DM_LIGHT: Palette = {
+  ground: ['#CFC8BA', '#DAD4C8'],
+  slabTop: '#BFC1BE',
+  slabLeft: '#9C9E9B',
+  slabRight: '#8B8D8A',
+  wallFace: '#D9CDB4',
+  wallSide: '#CDBFA4',
+  wallCap: '#B3A386',
+  glass: 'rgba(230,214,180,0.14)',
+  pane: '#9DB3BE',
+  paneFrame: '#A89A80',
+  door: '#7A5B3E',
+  tone: t => mix(TONES[t], '#BFC1BE', 0.35),
 }
 
 // Dunder Mifflin, after dark: brown-beige walls and a worn grey carpet
@@ -105,6 +142,36 @@ const DM: Palette = {
   paneFrame: '#5F5646',
   door: '#5E4630',
   tone: t => mix(TONES[t], '#3A3D3F', 0.68),
+}
+
+/** The palette at a night level: every colour mixed from the light look to the dark one */
+function blendPalette(day: Palette, dark: Palette, night: number): Palette {
+  const t = Math.max(0, Math.min(1, night))
+  if (t === 0) return day
+  if (t === 1) return dark
+  return {
+    ground: [mix(day.ground[0], dark.ground[0], t), mix(day.ground[1], dark.ground[1], t)],
+    slabTop: mix(day.slabTop, dark.slabTop, t),
+    slabLeft: mix(day.slabLeft, dark.slabLeft, t),
+    slabRight: mix(day.slabRight, dark.slabRight, t),
+    wallFace: mix(day.wallFace, dark.wallFace, t),
+    wallSide: mix(day.wallSide, dark.wallSide, t),
+    wallCap: mix(day.wallCap, dark.wallCap, t),
+    glass: t < 0.5 ? day.glass : dark.glass,
+    pane: mix(day.pane, dark.pane, t),
+    paneFrame: mix(day.paneFrame, dark.paneFrame, t),
+    door: mix(day.door, dark.door, t),
+    tone: tone => mix(day.tone(tone), dark.tone(tone), t),
+  }
+}
+
+/** The day sky through the glass: blue at noon, peach at dawn, orange at sunset (top, bottom) */
+function daySky(theme: 'default' | 'office', dawn: number, dusk: number): [string, string] {
+  let top = theme === 'office' ? '#8FA3AE' : '#78AEE3'
+  let bottom = theme === 'office' ? '#C7CFC9' : '#CFE6F8'
+  top = mix(top, '#9FB0D8', dawn); bottom = mix(bottom, '#F7C9A6', dawn)
+  top = mix(top, '#7C6BB0', dusk); bottom = mix(bottom, '#FF9A4A', dusk)
+  return [top, bottom]
 }
 
 /** The garland's colours per season (src/seasonNames.ts) */
@@ -359,15 +426,20 @@ function glassRuns(from: number, to: number, keepClear: [number, number][], min 
 }
 
 /** The city through one wall's glass: a day sky and towers, and the night's with lit windows faded in over it */
-function CityGlass({ city, night, theme }: { city: CityPaths; night: number; theme: 'default' | 'office' }) {
+function CityGlass({ city, night, dusk, theme }: { city: CityPaths; night: number; dusk: number; theme: 'default' | 'office' }) {
   const dm = theme === 'office'
+  // By day the towers are hazy blue-grey; a low sun warms them
+  const far = mix(dm ? '#8E9CA2' : '#93A9C2', '#B98A7A', dusk * 0.5)
+  const near = mix(dm ? '#6C777C' : '#6A819C', '#7A5A5E', dusk * 0.5)
   return (
     <g className="of-city">
       <path d={city.sky} fill="url(#of-sky-day)" />
-      <path d={city.far} fill={dm ? '#7D8C93' : '#6F86A0'} />
-      <path d={city.winFar} fill="#C9D8E6" opacity={0.35} />
-      <path d={city.near} fill={dm ? '#5A666C' : '#4E627A'} />
-      <path d={city.winNear} fill="#D7E3EE" opacity={0.4} />
+      <path d={city.far} fill={far} />
+      <path d={city.winFar} fill="#E3ECF5" opacity={0.45} />
+      <path d={city.near} fill={near} />
+      <path d={city.winNear} fill="#EEF4FA" opacity={0.5} />
+      {/* The setting sun catches a few windows */}
+      {dusk > 0 && <path d={city.litWarm} fill="#FFC56E" opacity={dusk * 0.8} />}
       {night > 0 && (
         <g className="of-city-night" style={{ opacity: night }}>
           <path d={city.sky} fill="url(#of-sky-night)" />
@@ -386,7 +458,7 @@ function CityGlass({ city, night, theme }: { city: CityPaths; night: number; the
 }
 
 /** A linear pendant lamp over a room: two rods up into the dark, a slim bar, its warm underside and halo */
-function PendantLamp({ P, u, v, night }: { P: Projection; u: number; v: number; night: number }) {
+function PendantLamp({ P, u, v, lamps }: { P: Projection; u: number; v: number; lamps: number }) {
   const Z = 112
   const halfLen = 2.8
   const rod = (dv: number) => {
@@ -399,9 +471,9 @@ function PendantLamp({ P, u, v, night }: { P: Projection; u: number; v: number; 
     <g className="of-pendant">
       {rod(-halfLen + 0.6)}
       {rod(halfLen - 0.6)}
-      <ellipse cx={mid.x} cy={mid.y + 10} rx={120} ry={42} fill="url(#of-halo)" style={{ opacity: 0.4 + 0.6 * night }} />
+      <ellipse cx={mid.x} cy={mid.y + 10} rx={120} ry={42} fill="url(#of-halo)" style={{ opacity: lamps }} />
       <IsoBox P={P} u0={u - 0.25} u1={u + 0.25} v0={v - halfLen} v1={v + halfLen} h={6} base={Z} top="#4A5363" left="#2E3540" right="#262C36" />
-      <polygon points={pts(lit)} fill="#FFD890" stroke="#FFE2A8" strokeWidth={2} style={{ opacity: 0.6 + 0.4 * night }} />
+      <polygon points={pts(lit)} fill="#FFD890" stroke="#FFE2A8" strokeWidth={2} style={{ opacity: 0.25 + 0.75 * lamps }} />
     </g>
   )
 }
@@ -451,8 +523,12 @@ function CorkBoard({ P, u0, u1 }: { P: Projection; u0: number; u1: number }) {
 // The floor
 // ---------------------------------------------------------------------------
 
-export default function OfficeFloor({ night, theme, season = null, layout = OFFICE_LAYOUT, layer = 'floor', tv = 'dashboard', bellKey = 0 }: OfficeFloorProps) {
-  const pal = theme === 'office' ? DM : DAY
+export default function OfficeFloor({ night, light, theme, season = null, layout = OFFICE_LAYOUT, layer = 'floor', tv = 'dashboard', bellKey = 0 }: OfficeFloorProps) {
+  const pal = theme === 'office' ? blendPalette(DM_LIGHT, DM, night) : blendPalette(LIGHT, DARK, night)
+  const dawn = light?.dawn ?? 0
+  const dusk = light?.dusk ?? 0
+  const lamps = light?.lamps ?? night
+  const sky = daySky(theme, dawn, dusk)
   const P = layout.projection
   const { U, V } = P
 
@@ -502,7 +578,7 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
   return (
     <svg
       // Why by the night value and not the phase: at dusk the wash is half in, and the header must read on it
-      className={`office-floor theme-${theme}${night > 0.5 ? ' is-night' : ''}`}
+      className={`office-floor theme-${theme}${night > 0.5 ? ' is-night' : ' is-light'}`}
       viewBox={`0 0 ${STAGE_W} ${STAGE_H}`}
       preserveAspectRatio="none"
       role="img"
@@ -515,8 +591,8 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
           <stop offset="1" stopColor={pal.ground[1]} />
         </linearGradient>
         <linearGradient id="of-sky-day" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={theme === 'office' ? '#8FA3AE' : '#7C9DBF'} />
-          <stop offset="1" stopColor={theme === 'office' ? '#C7CFC9' : '#B9CCDD'} />
+          <stop offset="0" stopColor={sky[0]} />
+          <stop offset="1" stopColor={sky[1]} />
         </linearGradient>
         <linearGradient id="of-sky-night" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#1A2848" />
@@ -533,9 +609,9 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
         </radialGradient>
         {/* Floor tiles: a two-by-two check in floor units, laid on the floor's own axes */}
         <pattern id="of-tiles" patternUnits="userSpaceOnUse" width={2} height={2} patternTransform={`matrix(${2 * P.a} ${P.a} ${-2 * P.a} ${P.a} ${P.x0} ${P.y0})`}>
-          <rect x={0} y={0} width={1} height={1} fill="#FFFFFF" opacity={theme === 'office' ? 0.025 : 0.035} />
-          <rect x={1} y={1} width={1} height={1} fill="#FFFFFF" opacity={theme === 'office' ? 0.025 : 0.035} />
-          <path d="M0 0H2M0 1H2M0 0V2M1 0V2" stroke="#000000" strokeOpacity={0.22} strokeWidth={0.035} fill="none" />
+          <rect x={0} y={0} width={1} height={1} fill={night > 0.5 ? '#FFFFFF' : '#1A2230'} opacity={night > 0.5 ? 0.035 : 0.045} />
+          <rect x={1} y={1} width={1} height={1} fill={night > 0.5 ? '#FFFFFF' : '#1A2230'} opacity={night > 0.5 ? 0.035 : 0.045} />
+          <path d="M0 0H2M0 1H2M0 0V2M1 0V2" stroke="#000000" strokeOpacity={night > 0.5 ? 0.22 : 0.12} strokeWidth={0.035} fill="none" />
         </pattern>
         <radialGradient id="of-lamp">
           <stop offset="0" stopColor="#FFD9A0" stopOpacity="0.55" />
@@ -563,8 +639,8 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
       <polygon points={pts([left, top, up(top, WALL_H), up(left, WALL_H)])} fill={pal.wallFace} />
       <polygon points={pts([top, right, up(right, WALL_H), up(top, WALL_H)])} fill={pal.wallSide} />
       {/* The glass walls onto the city, and a skirting along the foot of both walls */}
-      <CityGlass city={cityV} night={night} theme={theme} />
-      <CityGlass city={cityU} night={night} theme={theme} />
+      <CityGlass city={cityV} night={night} dusk={dusk} theme={theme} />
+      <CityGlass city={cityU} night={night} dusk={dusk} theme={theme} />
       <polygon points={pts([left, top, up(top, 6), up(left, 6)])} fill={pal.wallCap} opacity={0.55} />
       <polygon points={pts([top, right, up(right, 6), up(top, 6)])} fill={pal.wallCap} opacity={0.45} />
       {/* Wall caps */}
@@ -655,7 +731,9 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
 
       {/* Night: the plan dims, the windows go dark, and lamps light each zone */}
       <polygon points={pts([up(left, WALL_H + 8), up(top, WALL_H + 8), up(right, WALL_H + 8), right, up(right, -SLAB), up(front, -SLAB), up(left, -SLAB)])} className="of-night" style={{ opacity: night * 0.38 }} />
-      <g style={{ opacity: 0.45 + 0.55 * night }} className="of-lamps">
+      {/* Dawn's pink and the low sun's orange over the room */}
+      {dawn + dusk > 0 && <polygon points={pts([up(left, WALL_H + 8), up(top, WALL_H + 8), up(right, WALL_H + 8), right, up(right, -SLAB), up(front, -SLAB), up(left, -SLAB)])} fill={dusk >= dawn ? '#FFB877' : '#FFC9B8'} style={{ opacity: (dusk >= dawn ? 0.42 : 0.3) * Math.max(dawn, dusk), mixBlendMode: 'multiply' }} />}
+      <g style={{ opacity: 0.1 + 0.9 * lamps }} className="of-lamps">
         {cells.filter(c => c.kind !== 'spare').map(c => {
           const m = toStage(P, (c.u0 + c.u1) / 2, (c.v0 + c.v1) / 2)
           return <ellipse key={c.zone.id} cx={m.x} cy={m.y} rx={210} ry={105} fill="url(#of-lamp)" />
@@ -663,7 +741,7 @@ export default function OfficeFloor({ night, theme, season = null, layout = OFFI
         {/* The warm pool on the floor under each pendant */}
         {pendants.map(l => { const m = toStage(P, l.u + 0.6, l.v); return <ellipse key={`pool-${l.id}`} cx={m.x} cy={m.y} rx={170} ry={85} fill="url(#of-pool)" /> })}
       </g>
-      {pendants.map(l => <PendantLamp key={`lamp-${l.id}`} P={P} u={l.u} v={l.v} night={night} />)}
+      {pendants.map(l => <PendantLamp key={`lamp-${l.id}`} P={P} u={l.u} v={l.v} lamps={lamps} />)}
     </svg>
   )
 }

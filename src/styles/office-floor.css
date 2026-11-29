@@ -82,3 +82,7 @@
 @media (prefers-reduced-motion: reduce) {
   .office-floor .of-bell.ringing { animation: none; }
 }
+
+/* Day (src/officeLight.ts): the plan turns light, so the header turns dark (about 7:1 and 6:1 on the pale ground) */
+.office-floor.is-light .of-title { fill: #1A2130; }
+.office-floor.is-light .of-subtitle { fill: #3A4352; }

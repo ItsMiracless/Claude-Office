@@ -366,8 +366,8 @@
       "incident": "🔥 PROD DOWN — AGENT OFFICE",
       "mode": "Mode: {mode}",
       "auto": "OTOMATIS",
-      "day": "SIANG",
-      "night": "MALAM",
+      "day": "TERANG",
+      "night": "GELAP",
       "settings": "Pengaturan",
       "settingsTitle": "Pengaturan: tema, siang/malam, musim, suara, pengaturan server"
     },

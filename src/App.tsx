@@ -21,7 +21,8 @@ import SettingsPanel from './components/SettingsPanel'
 import { readSound, saveVolume, saveMuted, readAmbience, saveAmbience, readDayNightMode, saveDayNightMode, type DayNightMode } from './settings'
 import { t, useT } from './i18n'
 import { Agent, AGENT_CONFIGS } from './types'
-import { getCurrentPhase, getPhaseLabel, type DayPhase } from './daylight'
+import { getPhaseLabel, type DayPhase } from './daylight'
+import { officeLight, nextDayNightMode, previewClock } from './officeLight'
 import { useAgentSocket } from './hooks/useAgentSocket'
 import { dispatchMeters } from './meters'
 import * as sfx from './sounds'
@@ -374,7 +375,6 @@ const App: React.FC = () => {
   const [chatTypingUser, setChatTypingUser] = useState<string | null>(null)
   const [lastSeenId, setLastSeenId] = useState<number | null>(null)
   const [muted, setMuted] = useState(sfx.isMuted())
-  const [dayPhase, setDayPhase] = useState<DayPhase>(getCurrentPhase())
   const [dayNightMode, setDayNightMode] = useState<DayNightMode>(readDayNightMode)
   useEffect(() => { saveDayNightMode(dayNightMode) }, [dayNightMode])
   // The Settings panel (the gear in the title bar)
@@ -383,9 +383,14 @@ const App: React.FC = () => {
   const gearRef = useRef<HTMLButtonElement>(null)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
 
-  // Compressed day cycle: 10 min = 24 hours
-  // nightOpacity: 0 = full day, 1 = full night
-  const [nightOpacity, setNightOpacity] = useState(0)
+  // The local clock the office's light follows in AUTO (src/officeLight.ts), read
+  // once a minute: the light ramps over an hour or more, so a minute is smooth.
+  // ?clock=HH:MM pins it for previews and screenshots
+  const [lightClock, setLightClock] = useState(() => previewClock(window.location.search))
+  useEffect(() => {
+    const t = setInterval(() => setLightClock(previewClock(window.location.search)), 60_000)
+    return () => clearInterval(t)
+  }, [])
 
   // Track interactive furniture state (coffee on/off, filing open/closed)
   const [furnitureStates, setFurnitureStates] = useState<Record<string, string>>({})
@@ -717,58 +722,6 @@ const App: React.FC = () => {
     }
     return unsubscribe
   }, [addMsg])
-
-  // ---------------------------------------------------------------------------
-  // Day/night cycle — compressed: 10 min = 24 hours
-  // Timeline (600s total):
-  //   0-60s:    dawn transition (night→day fade)
-  //   60-300s:  daytime (full day)
-  //   300-360s: dusk transition (day→night fade)
-  //   360-600s: nighttime (full night)
-  // ---------------------------------------------------------------------------
-
-  useEffect(() => {
-    const CYCLE_MS = 10 * 60 * 1000 // 10 minutes
-    const startTime = Date.now()
-    let lastPhase: DayPhase | null = null
-
-    const tick = () => {
-      const elapsed = (Date.now() - startTime) % CYCLE_MS
-      const t = elapsed / 1000 // seconds into cycle
-
-      let opacity: number
-      let phase: DayPhase
-
-      if (t < 60) {
-        // Dawn: fade night→day (1→0)
-        opacity = 1 - (t / 60)
-        phase = 'dawn'
-      } else if (t < 300) {
-        // Daytime
-        opacity = 0
-        phase = t < 180 ? 'morning' : 'afternoon'
-      } else if (t < 360) {
-        // Dusk: fade day→night (0→1)
-        opacity = (t - 300) / 60
-        phase = 'dusk'
-      } else {
-        // Nighttime
-        opacity = 1
-        phase = 'night'
-      }
-
-      setNightOpacity(opacity)
-
-      if (phase !== lastPhase) {
-        lastPhase = phase
-        setDayPhase(phase)
-      }
-    }
-
-    tick() // initial
-    const interval = setInterval(tick, 500) // update every 500ms for smooth fade
-    return () => clearInterval(interval)
-  }, [])
 
   // ---------------------------------------------------------------------------
   // WebSocket event handler
@@ -1500,9 +1453,11 @@ const App: React.FC = () => {
   // Effective day phase (respects manual override; incident mode forces night —
   // a red room at noon reads as a bug)
   const forcedNight = variant === 'incident'
-  const effectivePhase: DayPhase = forcedNight ? 'night'
-    : dayNightMode === 'auto' ? dayPhase
-    : dayNightMode === 'day' ? 'morning' : 'night'
+  // The light on show: the clock's in AUTO, locked by DAY (light) or NIGHT (dark),
+  // and every room (the office, the lunch room's and meeting room's art) takes the same
+  const light = officeLight(forcedNight ? 'night' : dayNightMode, lightClock)
+  const effectivePhase: DayPhase = light.phase
+  const nightLevel = light.night
   const isNight = effectivePhase === 'night' || effectivePhase === 'dusk'
   // The bed is quieter at dusk and night (src/sounds.ts NIGHT_FACTOR)
   useEffect(() => { sfx.setAmbienceNight(isNight) }, [isNight])
@@ -1624,14 +1579,15 @@ const App: React.FC = () => {
             <RoomBackdrop
               room={viewRoom}
               theme={theme}
-              night={forcedNight ? 1 : dayNightMode === 'auto' ? nightOpacity : dayNightMode === 'night' ? 1 : 0}
+              night={nightLevel}
             />
           )}
 
           {/* The office: the isometric floor plan drawn in code (src/floorPlan.ts, OfficeFloor.tsx) */}
           {officeInView && (
             <OfficeFloor
-              night={forcedNight ? 1 : dayNightMode === 'auto' ? nightOpacity : dayNightMode === 'night' ? 1 : 0}
+              night={nightLevel}
+              light={light}
               theme={theme}
               season={currentSeason() ?? currentQuarter()}
               tv={tvMode(agents, lastSignal, roomClock)}
@@ -1654,7 +1610,7 @@ const App: React.FC = () => {
           {!officeInView && <FurnitureRenderer items={ROOMS[viewRoom].furniture} />}
 
           {/* The session's real task list on the kanban whiteboard (nothing drawn while no session has tasks) */}
-          {officeInView && <TaskBoard rect={OFFICE_LAYOUT.board} sessions={sessions} night={forcedNight ? 1 : dayNightMode === 'auto' ? nightOpacity : dayNightMode === 'night' ? 1 : 0} onActivate={() => handleFurnitureClick('kanban-board')} />}
+          {officeInView && <TaskBoard rect={OFFICE_LAYOUT.board} sessions={sessions} night={nightLevel} onActivate={() => handleFurnitureClick('kanban-board')} />}
 
           {/* The pods' and rooms' name chips, over the desks */}
           {officeInView && <OfficeFloor layer="labels" night={0} theme={theme} />}
@@ -1817,9 +1773,7 @@ const App: React.FC = () => {
         <SessionStrip sessions={sessions} agents={agents} />
         <button
           className="title-bar-daynight"
-          onClick={() => setDayNightMode(prev =>
-            prev === 'auto' ? 'day' : prev === 'day' ? 'night' : 'auto'
-          )}
+          onClick={() => setDayNightMode(nextDayNightMode)}
           title={tr('ui.titleBar.mode', { mode: dayNightMode })}
         >
           {dayNightMode === 'auto' ? tr('ui.titleBar.auto') : dayNightMode === 'day' ? tr('ui.titleBar.day') : tr('ui.titleBar.night')}
