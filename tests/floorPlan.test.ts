@@ -137,7 +137,7 @@ describe('the floor plan', () => {
     inPods(OFFICE_LAYOUT)
   })
 
-  it('a glass-walled pod keeps its desks clear of its back glass', () => {
+  it('a glass-walled pod keeps its desks clear of its back and front glass', () => {
     // Irvin: Nadia's desk stood through the TM Property room's back glass (it was 4 units in)
     const P = OFFICE_LAYOUT.projection
     for (const d of OFFICE_LAYOUT.desks) {
@@ -146,7 +146,11 @@ describe('the floor plan', () => {
       const f = OFFICE_LAYOUT.furniture.find(x => x.id === d.deskId)!
       const X = (f.x / 100) * 1508 - P.x0, Y = (f.y / 100) * 1126 - P.y0
       const u = (Y / P.a + X / (2 * P.a)) / 2
-      expect(u - cell.u0, `${d.deskId} in ${d.zoneId}`).toBeGreaterThanOrEqual(5)
+      const v = (Y / P.a - X / (2 * P.a)) / 2
+      expect(u - cell.u0, `${d.deskId} in ${d.zoneId}: back glass`).toBeGreaterThanOrEqual(5)
+      // The front glass has a doorway 1.4 units either side of the middle (OfficeFloor.tsx GlassWalls)
+      const inDoorway = Math.abs(v - (cell.v0 + cell.v1) / 2) < 1.4
+      if (!inDoorway) expect(cell.u1 - u, `${d.deskId} in ${d.zoneId}: front glass`).toBeGreaterThanOrEqual(1)
     }
   })
 

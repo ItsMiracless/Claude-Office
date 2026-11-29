@@ -113,8 +113,12 @@ const MARGIN = 2.2
 const AISLE = 3.8
 const POD = 11.5
 const ROOM_DEPTH = 11.5
-/** How far forward (floor units, towards its front edge) a row of desks sits in a glass-walled pod, clear of its back glass */
-const WALLED_FORWARD = 2.6
+/**
+ * How far forward (floor units, towards its front edge) a row of desks sits in a
+ * glass-walled pod. Why 1.64: the first desk needs about 1.6 to stand 5 units clear of
+ * the back glass, and past 1.66 the last desk reaches within 1 unit of the front glass
+ */
+const WALLED_FORWARD = 1.64
 /** Room the slab leaves at the bottom of the stage, and how wide the plan may be (stage units) */
 const BOTTOM = 30
 const PLAN_WIDTH = 1488
