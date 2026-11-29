@@ -60,6 +60,12 @@ function leadOf(s: SessionInfo) {
   return s.title ? undefined : staffForProject(sessionProject(s))
 }
 
+/** One session named where it comes from: "Elaine · ain-management" for one a staff member plays, else its pill label */
+export function sessionLabel(session: SessionInfo): string {
+  const lead = leadOf(session)
+  return lead ? `${lead.name} · ${sessionProject(session) ?? session.id.slice(0, 8)}` : pillLabel(session)
+}
+
 /** Most urgent first: needs-you > error > working > compacting > waiting > idle; an ended session last */
 const PILL_RANK: Record<string, number> = { 'needs-you': 6, error: 5, working: 4, compacting: 3, waiting: 2, idle: 1 }
 

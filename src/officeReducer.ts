@@ -662,6 +662,17 @@ function claimStaff(state: OfficeState, staff: Agent, member: StaffMember, raw: 
   }
 }
 
+/** The same character under another id (a staff member between a main session and a subagent run) */
+function renameAgent(state: OfficeState, from: string, to: string, patch: Partial<Agent>, env: OfficeEnv): OfficeState {
+  return {
+    ...state,
+    agents: state.agents.map(a => (a.id === from ? { ...a, ...patch, id: to } : a)),
+    lobby: state.lobby.map(x => (x === from ? to : x)),
+    meta: { ...without(state.meta, from), [to]: state.meta[from] ?? newMeta(env.now) },
+    pendingStatus: from in state.pendingStatus ? { ...without(state.pendingStatus, from), [to]: state.pendingStatus[from] } : state.pendingStatus,
+  }
+}
+
 /**
  * A resident staff member's job is done: it gives up its desk and the real
  * agent's id and, where it stands, goes back to its office routine.
@@ -670,18 +681,11 @@ function releaseStaff(state: OfficeState, agent: Agent, member: StaffMember, eff
   // A main session it played has left while its own subagent runs still work: it stays at work for them
   const left = isMainAgent(agent) ? agent.runs?.filter(r => r !== agent.id) : undefined
   if (left?.length) {
-    const id = left[0]
-    const worker: Agent = {
-      ...agent, id, runs: left.length > 1 ? left : undefined,
-      mainState: undefined, mains: undefined, needsYou: undefined, waitingOn: undefined, sessionId: undefined, project: undefined,
-    }
     return {
-      state: {
-        ...state,
-        agents: state.agents.map(a => (a.id === agent.id ? worker : a)),
-        lobby: state.lobby.map(x => (x === agent.id ? id : x)),
-        meta: { ...without(state.meta, agent.id), [id]: state.meta[agent.id] ?? newMeta(env.now) },
-      },
+      state: renameAgent(state, agent.id, left[0], {
+        runs: left.length > 1 ? left : undefined,
+        mainState: undefined, mains: undefined, needsYou: undefined, waitingOn: undefined, sessionId: undefined, project: undefined,
+      }, env),
       effects: [],
     }
   }
@@ -1097,14 +1101,7 @@ function ensureClaude(state: OfficeState, sessionId: string, info: SessionFields
       }, env, false).state
     } else {
       // At work as a subagent: it takes the session where it sits, and keeps its runs (releaseStaff)
-      const runs = [id, ...(staff.runs ?? [staff.id])]
-      next = {
-        ...state,
-        agents: state.agents.map(a => (a.id === staff.id ? { ...a, ...fields, id, runs } : a)),
-        lobby: state.lobby.map(x => (x === staff.id ? id : x)),
-        meta: { ...without(state.meta, staff.id), [id]: state.meta[staff.id] ?? newMeta(env.now) },
-        pendingStatus: staff.id in state.pendingStatus ? { ...without(state.pendingStatus, staff.id), [id]: state.pendingStatus[staff.id] } : state.pendingStatus,
-      }
+      next = renameAgent(state, staff.id, id, { ...fields, runs: [id, ...(staff.runs ?? [staff.id])] }, env)
     }
     if (info.main) next = applyMain(next, id, fromServerMain(info.main), env)
     const lead = next.agents.find(a => a.id === id)!

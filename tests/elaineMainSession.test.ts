@@ -15,7 +15,8 @@ import {
 import { initialStaff, isIdleStaff, setStaffRoster, staffAgentId, staffForProject } from '../src/residentStaff'
 import { staffRoster } from '../shared/staff.js'
 import { isMainAgent, mainId, claudeSessions } from '../src/mainState'
-import SessionStrip, { pillLabel, pillTooltip } from '../src/components/SessionStrip'
+import SessionStrip, { pillLabel, pillTooltip, sessionLabel } from '../src/components/SessionStrip'
+import { permissionWhere } from '../src/components/PermissionCard'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createAgent } from '../src/agentManager'
@@ -362,5 +363,74 @@ describe('session pill', () => {
   it('the pill\'s tooltip still names the project, so the owner knows which session it is', () => {
     expect(pillTooltip({ id: 'ain-1', project: 'ain-management' } as never, undefined, 0, 0, [])).toContain('ain-management')
     expect(pillTooltip({ id: 'h-1', cwd: '/home/user', hooked: false } as never, undefined, 0, 0, [])).toContain('user')
+  })
+})
+
+describe('an exact project wins over "*"', () => {
+  const roster = [
+    { agentType: 'elaine', name: 'Elaine', role: 'ai-engineer', manager: true, mainSessionProjects: ['*'] },
+    { agentType: 'airbnb-analis', name: 'Valen', role: 'general-purpose', mainSessionProjects: ['ain-management'] },
+  ]
+
+  it('in the lookup, whichever comes first in the roster', () => {
+    setStaffRoster(roster)
+    expect(staffForProject('ain-management')?.name).toBe('Valen')
+    expect(staffForProject('scratchpad')?.name).toBe('Elaine')
+    setStaffRoster([...roster].reverse())
+    expect(staffForProject('ain-management')?.name).toBe('Valen')
+  })
+
+  it('in the office: the named project is that member\'s, every other session Elaine\'s, no Claude', () => {
+    setStaffRoster(roster)
+    const { state } = run(office(), [
+      { type: 'session_started', ...OTHER },
+      { type: 'session_started', sessionId: 'tmp-1', cwd: '/tmp/claude-0/x/scratchpad' },
+    ])
+    expect(state.agents.find(a => a.staffType === 'airbnb-analis')!.id).toBe(mainId('ain-1'))
+    expect(claudeSessions(elaine(state))).toEqual(['tmp-1'])
+    expect(claudeSprites(state)).toHaveLength(0)
+  })
+})
+
+describe('sessions the office first hears of mid-flight', () => {
+  it('a reload (snapshot) with live sessions in several folders seats one Elaine for all of them', () => {
+    const { state } = run(office(), [{
+      type: 'snapshot', activeAgents: [],
+      sessions: [
+        { id: 'ain-1', project: 'ain-management', state: 'active', main: { state: 'idle', since: T0 } },
+        { id: 'tmp-1', cwd: '/tmp/claude-0/x/scratchpad', state: 'active', main: { state: 'working', since: T0 } },
+        { id: 'home-1', cwd: '/home/user', state: 'active' },
+      ],
+    } as never])
+    expect(claudeSprites(state)).toHaveLength(0)
+    expect(state.agents.filter(a => a.staffType === 'elaine')).toHaveLength(1)
+    expect(claudeSessions(elaine(state)).sort()).toEqual(['ain-1', 'home-1', 'tmp-1'])
+    expect(elaine(state).mainState).toBe('working')
+  })
+
+  it('an implicit session (a main-thread tool call, no session_started, no cwd) is Elaine too', () => {
+    const { state } = run(office(), [{ type: 'agent_working', sessionId: 'impl-1', status: 'Read x' }])
+    expect(claudeSprites(state)).toHaveLength(0)
+    expect(claudeSessions(elaine(state))).toEqual(['impl-1'])
+  })
+})
+
+describe('permission cards and needs-you lines name the session behind Elaine', () => {
+  it('a card says "Elaine · <project>" (it is still answered for its own session)', () => {
+    expect(permissionWhere({ sessionId: 'ain-1', project: 'ain-management' })).toBe('Elaine · ain-management')
+    expect(permissionWhere({ sessionId: 'tmp-1', cwd: '/tmp/claude-0/x/scratchpad', sessionTitle: 'fix' })).toBe('Elaine · scratchpad · fix')
+  })
+
+  it('with the staff switched off a card keeps the plain project, or the short session id', () => {
+    setStaffRoster([])
+    expect(permissionWhere({ sessionId: 'ain-1', project: 'ain-management' })).toBe('ain-management')
+    expect(permissionWhere({ sessionId: 'abcdef123456' })).toBe('abcdef12')
+  })
+
+  it('the status strip\'s lists name each session as "Elaine · <project>"', () => {
+    expect(sessionLabel({ id: 'ain-1', project: 'ain-management', state: 'active' } as never)).toBe('Elaine · ain-management')
+    expect(sessionLabel({ id: 'h-1', cwd: '/home/user', hooked: false, state: 'active' } as never)).toBe('Elaine · user')
+    setStaffRoster([])
+    expect(sessionLabel({ id: 'ain-1', project: 'ain-management', state: 'active' } as never)).toBe('ain-management')
   })
 })

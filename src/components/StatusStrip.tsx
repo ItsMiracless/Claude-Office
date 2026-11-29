@@ -28,7 +28,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { hookVerdict, initialHealth, HOOK_WARN_MS, type HealthState, type HookVerdict, type OfficeState, type ConnectionPhase } from '../officeReducer'
 import { needsYouLabel, stripCounts, type StripCounts } from '../mainState'
 import type { SessionInfo } from '../types'
-import { pillLabel } from './SessionStrip'
+import { sessionLabel } from './SessionStrip'
 import { officeHttpBase } from '../serverUrl'
 import TodayPanel from './TodayPanel'
 import { currentLanguage, t, useT } from '../i18n'
@@ -122,12 +122,12 @@ function describe(h: HealthState, v: HookVerdict, now: number, c: StripCounts): 
   if (s) {
     lines.push(t('ui.strip.tip.counts', { sessions: s.sessions, agents: s.agents, clients: s.clients }))
     if (c.notHooked.length > 0) {
-      lines.push(t('ui.strip.tip.notHooked', { count: c.notHooked.length, names: c.notHooked.map(s => pillLabel(s)).join(', '), command: INSTALL_CMD }))
+      lines.push(t('ui.strip.tip.notHooked', { count: c.notHooked.length, names: c.notHooked.map(s => sessionLabel(s)).join(', '), command: INSTALL_CMD }))
     }
     if (c.needYou.length > 0) {
       lines.push(t('ui.strip.tip.waitingOnYou'))
       for (const session of c.needYou) {
-        if (session.main?.needsYou) lines.push(`  ${pillLabel(session)} — ${needsYouLabel(session.main.needsYou)}`)
+        if (session.main?.needsYou) lines.push(`  ${sessionLabel(session)} — ${needsYouLabel(session.main.needsYou)}`)
       }
     }
     lines.push(t('ui.strip.tip.server', { version: s.version, span: formatSpan(s.uptimeMs + Math.max(0, now - (h.reportedAt ?? now))), ui: s.uiAvailable ? t('ui.strip.tip.uiBuilt') : t('ui.strip.tip.uiDev') }))

@@ -30,6 +30,21 @@ import {
 } from '../permissions'
 import { playNeedsYou } from '../sounds'
 import { useT } from '../i18n'
+import { projectFromCwd } from '../mainState'
+import { staffForProject } from '../residentStaff'
+import type { PendingPermission } from '../types'
+
+/**
+ * Where a card's dialog comes from: "Elaine · ain-management" for a session a
+ * resident staff member plays (one character, many sessions: the card is
+ * still answered for its own session), else the project, then the session title.
+ * Why here, not in src/permissions.ts: that module sits under src/config.ts
+ * (officeAuth), and the roster imports config, so it would be an import cycle.
+ */
+export function permissionWhere(card: Pick<PendingPermission, 'sessionId' | 'project' | 'cwd' | 'sessionTitle'>): string {
+  const project = card.project ?? projectFromCwd(card.cwd)
+  return [staffForProject(project)?.name, project ?? card.sessionId.slice(0, 8), card.sessionTitle].filter(Boolean).join(' · ')
+}
 
 interface PermissionCardsProps {
   cards: PermissionCardState[]
@@ -111,7 +126,7 @@ const PermissionCards: React.FC<PermissionCardsProps> = ({ cards, dispatch, read
         const total = Math.max(1, card.deadline - card.createdAt)
         const left = Math.max(0, Math.min(1, (card.deadline - now) / total))
         const secondsLeft = Math.max(0, Math.ceil((card.deadline - now) / 1000))
-        const where = [card.project ?? card.sessionId.slice(0, 8), card.sessionTitle].filter(Boolean).join(' · ')
+        const where = permissionWhere(card)
         const busy = !!card.sent || !!card.resolved
         return (
           <div
