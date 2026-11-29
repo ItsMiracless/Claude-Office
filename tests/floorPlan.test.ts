@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildOfficeLayout, FLOOR_PLAN, OFFICE_LAYOUT, BOSS, CLAUDE, GUEST,
-  staffDeskSpotId, zoneOfAgentType, reservedDeskIds, type FloorPlanConfig, type OfficeLayout,
+  staffDeskSpotId, zoneOfAgentType, chipAnchor, reservedDeskIds, type FloorPlanConfig, type OfficeLayout,
 } from '../src/floorPlan'
 import { ROOMS, ROOM_IDS } from '../src/rooms'
 import { findWaypointPath } from '../src/agentManager'
@@ -135,6 +135,28 @@ describe('the floor plan', () => {
 
   it('a desk spot sits inside the floor of its own pod', () => {
     inPods(OFFICE_LAYOUT)
+  })
+
+  it('a glass-walled pod keeps its desks clear of its back glass', () => {
+    // Irvin: Nadia's desk stood through the TM Property room's back glass (it was 4 units in)
+    const P = OFFICE_LAYOUT.projection
+    for (const d of OFFICE_LAYOUT.desks) {
+      const cell = OFFICE_LAYOUT.cells.find(c => c.zone.id === d.zoneId)!
+      if (cell.kind !== 'pod' || !cell.zone.walled) continue
+      const f = OFFICE_LAYOUT.furniture.find(x => x.id === d.deskId)!
+      const X = (f.x / 100) * 1508 - P.x0, Y = (f.y / 100) * 1126 - P.y0
+      const u = (Y / P.a + X / (2 * P.a)) / 2
+      expect(u - cell.u0, `${d.deskId} in ${d.zoneId}`).toBeGreaterThanOrEqual(5)
+    }
+  })
+
+  it("hangs the lounge's name chip on its side, off the aisle the Pajak pod's desks reach into", () => {
+    const lounge = OFFICE_LAYOUT.cells.find(c => c.zone.id === 'lounge')!
+    expect(chipAnchor(lounge).v).toBe(lounge.v1)
+    // Every other zone keeps its chip in the middle of its front edge
+    for (const c of OFFICE_LAYOUT.cells.filter(c => c.zone.id !== 'lounge')) {
+      expect(chipAnchor(c)).toEqual({ u: c.u1, v: (c.v0 + c.v1) / 2 })
+    }
   })
 
   it('grows by itself when a pod is added', () => {
