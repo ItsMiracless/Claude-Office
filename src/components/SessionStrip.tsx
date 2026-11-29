@@ -10,7 +10,9 @@
  * through once the session ends. The main state comes from the session's
  * Claude in the office (src/officeReducer.ts), falling back to the server's
  * `main` record. Two terminals = two pills. Nothing renders while no
- * session is known.
+ * session is known. The sessions a resident staff member plays
+ * (`mainSessionProjects`, Elaine: all of them) are one pill named after it,
+ * showing the most urgent of their states; its tooltip lists them.
  *
  * A session only Claude Code's session registry knows (`hooked: false`: the
  * hooks are not installed, or not in that terminal) is a grey, dashed pill
@@ -41,26 +43,55 @@ interface SessionStripProps {
 }
 
 /** What the pill is labelled: the title, the registry name for an unhooked session, else the project */
-export function pillLabel(session: SessionInfo, sessions: readonly SessionInfo[] = []): string {
+export function pillLabel(session: SessionInfo): string {
   if (session.title) return session.title
-  // A project a resident staff member plays (claude-workspace: Elaine) carries that member's name,
-  // numbered when several pills carry it (PC + cloud)
-  const leadOf = (s: SessionInfo) => staffForProject(s.project ?? projectFromCwd(s.cwd))
+  // A session a resident staff member plays (Elaine) carries that member's name
   const lead = leadOf(session)
-  if (lead) {
-    const same = sessions.filter(s => !s.title && leadOf(s) === lead)
-    return same.length > 1 ? `${lead.name} · ${same.indexOf(session) + 1}` : lead.name
-  }
+  if (lead) return lead.name
   if (session.hooked === false) return session.registry?.name ?? session.project ?? projectFromCwd(session.cwd) ?? session.id.slice(0, 8)
   return session.project ?? session.id.slice(0, 8)
 }
 
-function describe(session: SessionInfo, claude: Agent | undefined, workerCount: number, workingCount: number, sessions: readonly SessionInfo[]): string {
+function sessionProject(s: SessionInfo): string | undefined {
+  return s.project ?? projectFromCwd(s.cwd)
+}
+
+function leadOf(s: SessionInfo) {
+  return s.title ? undefined : staffForProject(sessionProject(s))
+}
+
+/** Most urgent first: needs-you > error > working > compacting > waiting > idle; an ended session last */
+const PILL_RANK: Record<string, number> = { 'needs-you': 6, error: 5, working: 4, compacting: 3, waiting: 2, idle: 1 }
+
+/**
+ * The pills to draw, in order: one per session, except that every session a
+ * resident staff member plays is folded into one pill (its first entry, the
+ * most urgent, stands for the rest).
+ * @param stateOf a session's main state as the pill shows it
+ */
+export function pillGroups(sessions: readonly SessionInfo[], stateOf: (s: SessionInfo) => string | undefined): SessionInfo[][] {
+  const groups: SessionInfo[][] = []
+  const byLead = new Map<string, SessionInfo[]>()
+  for (const s of sessions) {
+    const lead = leadOf(s)
+    const held = lead && byLead.get(lead.agentType)
+    if (held) { held.push(s); continue }
+    const group = [s]
+    if (lead) byLead.set(lead.agentType, group)
+    groups.push(group)
+  }
+  const rank = (s: SessionInfo) => (s.state === 'ended' ? -1 : PILL_RANK[stateOf(s) ?? ''] ?? 0)
+  return groups.map(g => (g.length > 1 ? [...g].sort((a, b) => rank(b) - rank(a)) : g))
+}
+
+export function pillTooltip(session: SessionInfo, claude: Agent | undefined, workerCount: number, workingCount: number, group: readonly SessionInfo[] = []): string {
   const mainState = claude?.mainState ?? session.main?.state
   const unhooked = session.hooked === false
   const lines = [
     unhooked ? notHookedHint() : null,
-    pillLabel(session, sessions),
+    pillLabel(session),
+    // A pill named after the staff member playing it still says which project(s) it stands for
+    ...(leadOf(session) ? (group.length > 1 ? group : [session]).map(s => t('ui.sessions.tip.project', { project: sessionProject(s) ?? s.id.slice(0, 8) }) + (group.length > 1 && s.main?.state ? ` — ${s.main.state}` : '')) : []),
     clientLabel(session.id, session.client) ? t('ui.sessions.tip.tool', { tool: clientLabel(session.id, session.client) ?? '' }) : null,
     session.title && session.project ? t('ui.sessions.tip.project', { project: session.project }) : null,
     unhooked && session.registry?.name && session.project && session.registry.name !== session.project ? t('ui.sessions.tip.project', { project: session.project }) : null,
@@ -93,16 +124,22 @@ const SessionStrip: React.FC<SessionStripProps> = ({ sessions, agents }) => {
   const ordered = [...sessions].sort((a, b) =>
     (a.state === 'ended' ? 1 : 0) - (b.state === 'ended' ? 1 : 0) || (a.startedAt ?? 0) - (b.startedAt ?? 0))
 
+  const claudeOf = (s: SessionInfo) => agents.find(a => a.state !== 'completed' && claudeSessions(a).includes(s.id))
+  const groups = pillGroups(ordered, s => { const c = claudeOf(s); return (c?.mains?.[s.id] ?? c)?.mainState ?? s.main?.state })
+
   return (
     <div className="session-strip" aria-label={tr('ui.sessions.ariaLabel')}>
-      {ordered.map(session => {
+      {groups.map(group => {
+        const session = group[0]
         const unhooked = session.hooked === false
-        const claude = agents.find(a => a.state !== 'completed' && claudeSessions(a).includes(session.id))
-        // A Claude shared by the repo's sessions keeps each one's own state for its pill
-        const own = claude?.mains?.[session.id] ?? claude
-        const mine = agents.filter(a => a.sessionId === session.id && a.state !== 'completed' && !isMainAgent(a))
+        const claude = claudeOf(session)
+        // A Claude shared by the repo's sessions keeps each one's own state for its pill; one pill for
+        // several sessions shows the character itself (already the most urgent of them)
+        const own = group.length > 1 ? claude : claude?.mains?.[session.id] ?? claude
+        const ids = new Set(group.map(s => s.id))
+        const mine = agents.filter(a => !!a.sessionId && ids.has(a.sessionId) && a.state !== 'completed' && !isMainAgent(a))
         const working = mine.filter(a => a.state === 'working')
-        const ended = session.state === 'ended'
+        const ended = group.every(s => s.state === 'ended')
         const mainState = own?.mainState ?? session.main?.state
         const needsYou = own?.needsYou ?? session.main?.needsYou
         const waitingOn = own?.waitingOn ?? session.main?.waitingOn
@@ -120,13 +157,13 @@ const SessionStrip: React.FC<SessionStripProps> = ({ sessions, agents }) => {
           <div
             key={session.id}
             className={`session-pill ${tone}${unhooked ? ' unhooked' : ''}`}
-            title={describe(session, claude && { ...claude, ...own }, mine.length, working.length, ordered)}
+            title={pillTooltip(session, claude && { ...claude, ...own }, mine.length, working.length, group)}
             data-session-id={session.id}
             data-main-state={mainState ?? ''}
             data-hooked={unhooked ? 'false' : 'true'}
           >
             <span className={`session-dot ${tone}`} title={unhooked && registryStatus ? registryStatus : undefined} />
-            <span className="session-pill-project">{pillLabel(session, ordered)}</span>
+            <span className="session-pill-project">{pillLabel(session)}</span>
             {clientLabel(session.id, session.client) && <span className="session-pill-client">{clientLabel(session.id, session.client)}</span>}
             {model && <span className="session-pill-model" title={tr('ui.sessions.tip.model', { model: session.model ?? claude?.model ?? '' })}>{model}</span>}
             {unhooked

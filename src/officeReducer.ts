@@ -1073,7 +1073,10 @@ function ensureClaude(state: OfficeState, sessionId: string, info: SessionFields
 
   // One Claude per project: another session of a repo that has its Claude (PC, cloud, a second terminal) joins it
   const id = mainId(sessionId)
-  const mate = state.agents.find(a => isMainAgent(a) && a.state !== 'completed' && (a.id === id || (!!project && a.project === project)))
+  const member = staffForProject(project)
+  // The member playing main sessions already carries one (any project): this session joins it too
+  const mate = state.agents.find(a => isMainAgent(a) && a.state !== 'completed'
+    && (a.id === id || (!!project && a.project === project) || (!!member && a.staffType === member.agentType)))
   if (mate) {
     const mains = { ...(mate.mains ?? { [mate.sessionId ?? sessionId]: viewOf(mate, env.now) }), [sessionId]: { at: env.now } }
     let joined = showTop(state, mate.id, mains, env)
@@ -1081,19 +1084,32 @@ function ensureClaude(state: OfficeState, sessionId: string, info: SessionFields
     return { state: joined, effects: [], created: false }
   }
 
-  // A project mapped to a resident staff member (claude-workspace: Elaine): that member plays the session
-  const member = staffForProject(project)
-  const idle = member && state.agents.find(a => a.id === staffAgentId(member.agentType))
-  if (member && idle && project) {
-    const r = claimStaff(state, idle, member, {
-      id, sessionId, project, model: info.model,
-      task: `${member.title ?? member.name} · ${project}`,
-      statusText: t('ui.office.clockedIn'),
-    }, env, false)
-    let next = r.state
+  // A project mapped to a resident staff member ("*": every session, Elaine): that member plays the session
+  const staff = member && state.agents.find(a => a.staffType === member.agentType && a.state !== 'completed')
+  if (member && staff) {
+    const fields = { sessionId, project, ...(info.model ? { model: info.model } : {}) }
+    let next: OfficeState
+    if (isIdleStaff(staff)) {
+      next = claimStaff(state, staff, member, {
+        id, ...fields,
+        task: `${member.title ?? member.name}${project ? ` · ${project}` : ''}`,
+        statusText: t('ui.office.clockedIn'),
+      }, env, false).state
+    } else {
+      // At work as a subagent: it takes the session where it sits, and keeps its runs (releaseStaff)
+      const runs = [id, ...(staff.runs ?? [staff.id])]
+      next = {
+        ...state,
+        agents: state.agents.map(a => (a.id === staff.id ? { ...a, ...fields, id, runs } : a)),
+        lobby: state.lobby.map(x => (x === staff.id ? id : x)),
+        meta: { ...without(state.meta, staff.id), [id]: state.meta[staff.id] ?? newMeta(env.now) },
+        pendingStatus: staff.id in state.pendingStatus ? { ...without(state.pendingStatus, staff.id), [id]: state.pendingStatus[staff.id] } : state.pendingStatus,
+      }
+    }
     if (info.main) next = applyMain(next, id, fromServerMain(info.main), env)
     const lead = next.agents.find(a => a.id === id)!
-    return { state: next, effects: [...r.effects, claudeMsg(next, lead, t('ui.office.clockedInProject', { project }))], created: true }
+    const line = project ? t('ui.office.clockedInProject', { project }) : t('ui.office.clockedInMsg')
+    return { state: next, effects: [claudeMsg(next, lead, line)], created: true }
   }
 
   const existing = state.agents.find(a => a.id === id)
