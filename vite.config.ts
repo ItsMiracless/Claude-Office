@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { serviceWorkerStamp } from './scripts/sw-stamp.mjs'
 
 // The office server's port, the same AGENT_OFFICE_PORT the server, the hook
 // and the scripts read (default 3334). A value that is not a port falls back
@@ -14,7 +15,8 @@ function officePort(): number {
 const SERVER_PORT = officePort()
 
 export default defineConfig({
-  plugins: [react()],
+  // serviceWorkerStamp: dist/sw.js gets this build's cache name (public/sw.js says why)
+  plugins: [react(), serviceWorkerStamp()],
   // The built app is always served from an origin root: Vite on 3333 in dev,
   // the office server on its own port after `vite build` (it mounts dist/ at
   // /, and the packaged desktop app loads http://127.0.0.1:<port>/). Sprite

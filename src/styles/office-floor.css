@@ -82,3 +82,14 @@
 @media (prefers-reduced-motion: reduce) {
   .office-floor .of-bell.ringing { animation: none; }
 }
+
+/* The header's ink is picked in OfficeFloor.tsx (headerInk) from the ground it sits on at that hour */
+
+/* A sitter facing us sits behind their desk, which covers the name tag under
+   their feet (Sasha: Elaine's read 2:1 through the desk): theirs hangs over
+   their head instead, scaled about its own bottom edge */
+.room-container.floorplan .character-wrapper.seated-front .char-project {
+  top: auto;
+  bottom: 100%;
+  transform-origin: 0 100%;
+}

@@ -7,6 +7,10 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import { loadRuntimeConfig } from './config'
 import { setStaffRoster } from './residentStaff'
+import { registerServiceWorker } from './pwa'
+
+// Installable on a phone (src/pwa.ts): production + secure context, never in Electron
+registerServiceWorker()
 
 function render() {
   ReactDOM.createRoot(document.getElementById('root')!).render(
