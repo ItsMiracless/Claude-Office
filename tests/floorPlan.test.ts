@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildOfficeLayout, FLOOR_PLAN, OFFICE_LAYOUT, BOSS, CLAUDE, GUEST,
-  staffDeskSpotId, zoneOfAgentType, chipAnchor, reservedDeskIds, type FloorPlanConfig, type OfficeLayout,
+  staffDeskSpotId, zoneOfAgentType, chipAnchor, reservedDeskIds, spriteBoxes, type FloorPlanConfig, type OfficeLayout, type ChipPlace,
 } from '../src/floorPlan'
 import { ROOMS, ROOM_IDS } from '../src/rooms'
 import { findWaypointPath } from '../src/agentManager'
@@ -161,6 +161,31 @@ describe('the floor plan', () => {
     for (const c of OFFICE_LAYOUT.cells.filter(c => c.zone.id !== 'lounge')) {
       expect(chipAnchor(c)).toEqual({ u: c.u1, v: (c.v0 + c.v1) / 2 })
     }
+  })
+
+  it('hangs every name chip clear of every desk, chair, plant, sitter and name tag, and of each other', () => {
+    // QA: Manager · Elaine, Ruang Irvin, AirBNB and Website lay over desks (up to 861 px²)
+    const check = (layout: OfficeLayout) => {
+      const boxes = spriteBoxes(layout.furniture, layout.agentSpots, layout.spriteScale)
+      const named = layout.cells.filter(c => c.zone.label)
+      expect(layout.chips.map(c => c.zoneId).sort()).toEqual(named.map(c => c.zone.id).sort())
+      const box = (c: ChipPlace) => ({ x0: c.x, y0: c.y, x1: c.x + c.w, y1: c.y + c.h })
+      const hit = (a: { x0: number; y0: number; x1: number; y1: number }, b: typeof a) => Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.min(a.y1, b.y1) > Math.max(a.y0, b.y0)
+      for (const c of layout.chips) {
+        expect(c.clear, `${c.zoneId} found a clear place`).toBe(true)
+        for (const o of boxes) expect(hit(box(c), o), `${c.zoneId} over a sprite at ${o.x0.toFixed(0)},${o.y0.toFixed(0)}`).toBe(false)
+        for (const d of layout.chips) if (d !== c) expect(hit(box(c), box(d)), `${c.zoneId} over ${d.zoneId}`).toBe(false)
+        // On the stage, and hung from its own zone or the aisle right beside it
+        expect(c.x).toBeGreaterThanOrEqual(0)
+        expect(c.x + c.w).toBeLessThanOrEqual(1508)
+        const cell = layout.cells.find(x => x.zone.id === c.zoneId)!
+        expect(c.anchor.u).toBeGreaterThanOrEqual(cell.u0)
+        expect(c.anchor.u).toBeLessThanOrEqual(cell.u1 + 3.8)
+        expect(c.anchor.v).toBeGreaterThanOrEqual(cell.v0 - 1.5)
+        expect(c.anchor.v).toBeLessThanOrEqual(cell.v1 + 1.5)
+      }
+    }
+    check(OFFICE_LAYOUT)
   })
 
   it('grows by itself when a pod is added', () => {

@@ -1727,3 +1727,33 @@
   filter: saturate(0.6);
 }
 .character-wrapper.staff-idle .char-body-group { pointer-events: auto; }
+
+/* ===== SMALL SCREENS ===== */
+/* A screen narrower than the window (a tablet, a phone opening ?sim): the whole
+   window is scaled down to fit, never cut off at the sides or scrolled sideways.
+   Why scaled and not reflowed: the sprites are sized in px for the 754 px stage,
+   so only a uniform scale keeps every desk, chip and name where the plan put it.
+   tan(atan2(a, b)) is a / b as a plain number (CSS cannot divide lengths yet);
+   a browser without it keeps the unscaled window. Why 1055: the desktop app's
+   window is exactly 1056 wide (electron/helpers.cjs LAYOUT) and stays unscaled. */
+@media (max-width: 1055px) {
+  .app-wrapper {
+    --fit-w: tan(atan2(calc(100vw - 16px), 1056px));
+    --fit-h: tan(atan2(calc(100vh - 16px), 682px));
+    transform: translate(-50%, -50%) scale(min(1, var(--fit-w), var(--fit-h)));
+  }
+}
+/* A phone held upright: the chat goes under the office, so the plan gets the
+   whole width (about half its desktop size on a 390 px phone, not a third) */
+@media (max-width: 760px) and (orientation: portrait) {
+  .app-wrapper {
+    width: 756px;
+    height: 952px;
+    --fit-w: tan(atan2(calc(100vw - 16px), 756px));
+    --fit-h: tan(atan2(calc(100vh - 16px), 952px));
+  }
+  .app-wrapper .app-body { flex-direction: column; }
+  .app-wrapper .office-view { flex: 0 0 564px; }
+  .app-wrapper .chat-column,
+  .app-wrapper .chat-column > .slack-panel { width: 100%; min-width: 0; flex: 1 1 auto; }
+}
