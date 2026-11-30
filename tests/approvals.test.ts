@@ -237,7 +237,7 @@ describe('the Elaine-only credential', () => {
 describe('card text', () => {
   it('control, zero-width and bidi characters are refused in the action, summary and impact', () => {
     const s = createApprovalStore()
-    for (const bad of ['a‮b', 'a​b', 'a\u0007b', 'a\u0085b', 'a﻿b']) {
+    for (const bad of ['a\u202eb', 'a\u200bb', 'a\u0007b', 'a\u0085b', 'a\ufeffb', 'a\u00adb', 'a\u2028b', 'a\u2029b', 'a\u2060b', 'a\u2064b', 'a\u3164b', 'a\u180eb', 'a\u061cb']) {
       for (const field of ['action', 'summary', 'impact']) expect(s.create({ ...CARD, [field]: bad }).ok, `${field} ${JSON.stringify(bad)}`).toBe(false)
     }
     expect(s.create({ ...CARD, action: 'baris satu\nbaris dua\tTab' }).ok).toBe(true)
