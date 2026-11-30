@@ -613,6 +613,8 @@ CUSTOM_AGENTS = {
     'pajak-riset-regulasi':    ('architect-reviewer',   'Ricky'),
     'pajak-sp2dk-pemeriksaan': ('security-auditor',     'Robin'),
     'airbnb-analis':           ('performance-engineer', 'Valen'),
+    'laundry-admin':           ('database-architect',   'Laras'),
+    'laundry-excel':           ('fullstack-developer',  'Evan'),
     'penerjemah-pajak':        ('prompt-engineer',      'Christia'),
     'penerjemah-airbnb':       ('fullstack-developer',  'Celine'),
     'website-maintainer':      ('devops-engineer',      'Dion'),
