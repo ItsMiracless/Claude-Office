@@ -406,6 +406,33 @@ The office persists one small row per day in `chat.db` (`daily_stats`, `server/r
 
 `GET /recap?date=YYYY-MM-DD` (default today) returns those counts in camelCase plus `today`; numbers only, so it is open like the other read-only GETs. Two helper tables (`daily_seen`, `daily_session_cost`) hold the session and agent ids used to count each thing once and are pruned after 7 days. `/recap` in the chat posts the day as one office-manager line, and **today** at the right of the status strip shows the numbers.
 
+## Token usage per day
+
+`GET /usage/daily?days=30` returns the tokens and cost the office saw per day (`server/usage.js`, table `daily_session_usage` in `chat.db`). It needs the office token (bearer or signature), unlike the open counts of `/recap`, because it is a record of spend. `days` is a whole number from 1 to 90 (default 30); anything else is a 400.
+
+```json
+{
+  "tz": "Asia/Jakarta",
+  "estimated": true,
+  "days": [
+    { "date": "2026-11-09", "input": 1250000, "output": 84000, "costUsd": 12.34 }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `tz` | always `Asia/Jakarta` (WIB, UTC+7): a day starts at 00:00 WIB whatever time zone the server runs in |
+| `estimated` | always `true`: the figures come from status-line reports, not from a bill |
+| `days` | exactly `days` entries, oldest first, today last; a day with nothing noted is zeros |
+| `date` | `YYYY-MM-DD` in WIB |
+| `input` / `output` | tokens, as `context_window.total_input_tokens` / `total_output_tokens` of the status line |
+| `costUsd` | the status line's cumulative session cost, same rule as the recap's payroll |
+| `cacheRead` / `cacheWrite` | optional, omitted today: the status line does not split cache tokens. A client treats a missing field as "unknown", not zero |
+| `byAgent` | optional `[{ "agent": string, "tokens": number, "costUsd": number }]`, omitted today: the status line is per session |
+
+Counting works like the recap's payroll: each status report carries the session's cumulative totals, and a day's figure is the growth of those totals that day, summed over sessions, so a session running past midnight books only its after-midnight growth on the new day. A lower reading never takes anything back. Limits: only sessions whose status line reaches the office are counted (plugin installs and `claude -p` send none), and a session first seen after the table existed counts its whole total on its first day. The table holds session ids and numbers, no text, and the response carries neither ids nor names.
+
 ## The office in plain words
 
 What the owner reads about the team's work is written for people, not programs (`src/humanize.ts`, `shared/activity.js`). Every chat line, bubble and inspector card is built from what a tool call *does*, in the office's language (`ui.activity` in `locales/`):
