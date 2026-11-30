@@ -158,6 +158,7 @@ RUN_AS=$(systemctl show -p User --value claude-office)
 install -m 600 -o "$RUN_AS" /dev/null /etc/claude-office/elaine-reply-token
 openssl rand -hex 32 > /etc/claude-office/elaine-reply-token
 ls -l /etc/claude-office/elaine-reply-token
+[ -f /etc/systemd/system/claude-office.service.d/elaine.conf ] || { echo "Selesaikan Langkah 3 dulu (elaine.conf belum ada)"; false; } &&
 cat >> /etc/systemd/system/claude-office.service.d/elaine.conf <<'EOF'
 Environment=AGENT_OFFICE_ELAINE_REPLY_TOKEN_FILE=/etc/claude-office/elaine-reply-token
 EOF
@@ -188,6 +189,11 @@ Tidak boleh ada `token file is readable by group/other`. Lalu di
 Harapan, berurutan: baris `📤 Forwarded to Elaine`, lalu jawaban Elaine di chat.
 Baris `⚠️` berarti gagal (alasan tertulis), pesan Anda tetap ada.
 
+Batasan: batas sesi dihitung dari jawaban dengan `"final": true`. Kredensial
+Elaine yang bocor, atau prompt yang keliru, bisa mengirim `final` berulang dan
+mengosongkan hitungan sesi berjalan (batas 20 per hari tetap berlaku). Ini
+perlindungan biaya, bukan batas keamanan; mengikatnya ke id sesi belum dibuat.
+
 Catatan: batas sesi dan antrean ada di memori; `systemctl restart claude-office`
 mengosongkannya (kartu pending tetap, tersimpan di file 0600). Sesi cloud yang
 sudah berjalan tetap berjalan.
@@ -204,13 +210,17 @@ rm -f /etc/systemd/system/claude-office.service.d/elaine.conf
 systemctl daemon-reload && systemctl restart claude-office
 ```
 
-Kembalikan kode dan unit ke versi cadangan (Langkah 0):
+Kembalikan kode ke versi cadangan (Langkah 0). Kantor berjalan dari salinan di
+`/opt/claude-office`, jadi versi lama dipasang ulang lewat skrip yang sama (ia
+juga menulis ulang unit dan snippet nginx, dengan `nginx -t` sebelum reload),
+lalu kembali ke `main` agar `git pull` berikutnya normal:
 
 ```bash
 B=/root/backup-elaine-GANTI
 git -C ~/claude-office checkout "$(cat "$B/versi-lama.txt")"
-cp -a "$B/claude-office.service" /etc/systemd/system/
-systemctl daemon-reload && systemctl restart claude-office
+bash ~/claude-office/deploy/install-vps.sh office.irvinhub.com
+git -C ~/claude-office checkout main
+systemctl is-active claude-office
 ```
 
 Kembalikan nginx dari cadangan (ganti `B` dengan folder Langkah 0):

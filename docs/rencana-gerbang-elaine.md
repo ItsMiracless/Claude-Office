@@ -163,6 +163,8 @@ Endpoint:
 - Kartu adalah kontrol **lunak**. Kontrol keras ada di panduan VPS: branch
   protection, tanpa secret deploy/DNS di environment Elaine, push hanya `claude/*`.
 - Hanya jawaban akhir (`final: true`) membebaskan slot sesi, bukan catatan kemajuan.
+  Batasan: `final: true` berulang bisa mengosongkan hitungan sesi berjalan (batas
+  harian tetap berlaku); mengikatnya ke id sesi belum dibuat.
 - Antrean, batas sesi dan kunci idempotensi ada di memori dan hilang saat restart.
 - UI: daftar kartu dibaca dengan polling 5 detik (belum WebSocket); tombol
   sungguhan dengan fokus keyboard, status juga dalam teks (bukan hanya warna).
