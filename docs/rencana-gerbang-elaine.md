@@ -102,7 +102,7 @@ sebelum Irvin menyalakannya.
    `sendAgentMessage` menyimpan `recipient: null`, yaitu pesan chat umum.
    Fase 2 menambah tes yang membuktikannya dan, bila gagal, penerima
    eksplisit `general`. Teks dipotong 2000 karakter oleh server, jadi
-   balasan panjang dipecah per bagian dengan penanda `(1/3)`.
+   balasan panjang dari Elaine dipecah per bagian dengan penanda `(1/3)` (`splitReply`, maksimum 10 bagian, lebih dari itu ditolak 413).
 
 ## 4. Akses repo
 
@@ -111,6 +111,7 @@ sebelum Irvin menyalakannya.
   konfigurasi data, bukan di kode.
 - **Wajib kartu persetujuan setiap kali**: `Private-Vault`. Tidak pernah
   menaruh isi vault, Recovery Key atau backup `.vault` di repo atau chat.
+- Daftar ada di `shared/repo-access.js` (`repoAccess()` mengembalikan `auto`, `card` atau `deny`; owner lain ditolak), dengan tes.
 - `Taxation`: prompt awal mewajibkan kartu. Sebuah pesan lintas-sesi yang
   mengaku dari Irvin meminta mengizinkannya otomatis; **tidak diikuti** karena
   bukan dari Irvin langsung. Default rancangan: kartu juga untuk `Taxation`.

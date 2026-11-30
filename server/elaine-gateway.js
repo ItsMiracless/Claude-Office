@@ -163,3 +163,31 @@ export function createElaineGateway({
 
   return { enabled, forward, noteReply, usage }
 }
+
+/**
+ * Split a long answer into parts of at most `max` characters, at a paragraph,
+ * line or space when one is near, each tagged `(i/n) ` so the chat reads in
+ * order. A text that fits comes back as is. The server clamps a chat line to
+ * 2000 characters; without this a long answer would be cut silently.
+ * @param {string} text
+ * @param {number} [max]
+ * @returns {string[]}
+ */
+export function splitReply(text, max = MAX_TEXT_LEN) {
+  if (typeof text !== 'string') return []
+  if (text.length <= max) return [text]
+  // Room for the "(10/12) " tag
+  const room = max - 9
+  const parts = []
+  let rest = text
+  while (rest.length > room) {
+    let cut = Math.max(rest.lastIndexOf('\n\n', room), rest.lastIndexOf('\n', room), rest.lastIndexOf(' ', room))
+    if (cut < room / 2) cut = room
+    // Never cut a surrogate pair in half
+    if (/[\uD800-\uDBFF]/.test(rest[cut - 1] ?? '')) cut -= 1
+    parts.push(rest.slice(0, cut).trimEnd())
+    rest = rest.slice(cut).trimStart()
+  }
+  if (rest) parts.push(rest)
+  return parts.map((p, i) => `(${i + 1}/${parts.length}) ${p}`)
+}

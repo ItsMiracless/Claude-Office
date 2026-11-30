@@ -51,7 +51,7 @@ import { translateFor, TOOLS } from './tools/index.js'
 import { createRecap, recapLine, isRecapDate, localDate } from './recap.js'
 import { setLanguage, getLanguage, hasLanguage, languages, t } from './i18n.js'
 import { toolFromStatus, topicOf, nameIn, isMachinePrompt, promptAgentId, handbackFacts } from '../shared/activity.js'
-import { createElaineGateway, elaineBody } from './elaine-gateway.js'
+import { createElaineGateway, elaineBody, splitReply } from './elaine-gateway.js'
 import { createPromptQueue, parseMention, resolveMention, mentionName, MARKER_DIR_NAME, MAX_PROMPT_LEN, MAX_QUEUED_PER_SESSION } from './prompt-queue.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -3044,8 +3044,15 @@ app.post('/settings', requireUi, (req, res) => {
  * Needs the bearer token: this speaks as an agent and writes to another agent's inbox.
  */
 app.post('/chat/reply', requireToken, (req, res) => {
-  const result = sendAgentMessage(req.body ?? {})
+  const body = req.body ?? {}
+  // A long answer from Elaine to the general chat goes out in numbered parts
+  // instead of being cut at 2000 characters (at most 10 parts)
+  const fromElaine = /^elaine$/i.test(String(body.sender ?? '').trim()) && !body.recipient
+  const parts = fromElaine && typeof body.text === 'string' && body.text.length > 2000 ? splitReply(body.text) : null
+  if (parts && parts.length > 10) return res.status(413).json({ error: 'Answer too long: send a summary and a link' })
+  const result = sendAgentMessage(parts ? { ...body, text: parts[0] } : body)
   if (result.error) return res.status(result.status).json({ error: result.error })
+  if (parts) for (const part of parts.slice(1)) sendAgentMessage({ ...body, text: part })
   // Elaine's answer ends one running cloud session (the concurrency count)
   if (/^elaine$/i.test(String(req.body?.sender ?? '').trim())) elaine.noteReply()
   res.json({ ok: true, id: result.msg.id, recipient: result.to, delivered: !!result.recipientAgent })
