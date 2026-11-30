@@ -23,7 +23,7 @@ import express from 'express'
 import { createServer, STATUS_CODES } from 'http'
 import { createServer as createTlsServer } from 'https'
 import { WebSocketServer, WebSocket } from 'ws'
-import { readFileSync, existsSync, writeFileSync, mkdirSync, realpathSync, chmodSync, unlinkSync, openSync, fstatSync, closeSync, constants as fsConstants } from 'fs'
+import { readFileSync, statSync, existsSync, writeFileSync, mkdirSync, realpathSync, chmodSync, unlinkSync, openSync, fstatSync, closeSync, constants as fsConstants } from 'fs'
 import { homedir } from 'os'
 import { join, basename } from 'path'
 import { randomBytes, timingSafeEqual, createHmac } from 'crypto'
@@ -51,6 +51,7 @@ import { translateFor, TOOLS } from './tools/index.js'
 import { createRecap, recapLine, isRecapDate, localDate } from './recap.js'
 import { setLanguage, getLanguage, hasLanguage, languages, t } from './i18n.js'
 import { toolFromStatus, topicOf, nameIn, isMachinePrompt, promptAgentId, handbackFacts } from '../shared/activity.js'
+import { createElaineGateway, elaineBody, splitReply } from './elaine-gateway.js'
 import { createPromptQueue, parseMention, resolveMention, mentionName, MARKER_DIR_NAME, MAX_PROMPT_LEN, MAX_QUEUED_PER_SESSION } from './prompt-queue.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -165,6 +166,21 @@ const promptQueue = createPromptQueue({
     console.log(`[prompt-queue] expired ${item.id} for ${sessionId}`)
   },
 })
+
+// Gerbang Elaine (server/elaine-gateway.js, docs/rencana-gerbang-elaine.md):
+// off unless AGENT_OFFICE_ELAINE=1. The trigger token is read from a 0600
+// file (AGENT_OFFICE_ELAINE_TOKEN_FILE), never from the command line or a log.
+function readElaineToken() {
+  const file = process.env.AGENT_OFFICE_ELAINE_TOKEN_FILE
+  if (!file) return undefined
+  try {
+    if (statSync(file).mode & 0o077) { console.warn('[elaine] token file is readable by group/other: gateway off'); return undefined }
+    return readFileSync(file, 'utf8').trim()
+  } catch { console.warn('[elaine] token file unreadable: gateway off'); return undefined }
+}
+const elaine = process.env.AGENT_OFFICE_ELAINE === '1'
+  ? createElaineGateway({ url: process.env.AGENT_OFFICE_ELAINE_URL, token: readElaineToken(), beta: process.env.AGENT_OFFICE_ELAINE_BETA || undefined })
+  : createElaineGateway({})
 
 // What the server writes: 32 random bytes as 64 lowercase hex digits
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/
@@ -2463,6 +2479,43 @@ function queuePromptFromChat(req, res, { sender, text, mention, found }) {
   return res.json({ ok: true, queued: { sessionId: session.id, id: added.item.id, position: added.position } })
 }
 
+/** Why a forward was refused, from a fixed set of literal keys. */
+function elaineWhy(status, usage) {
+  switch (status) {
+    case 'busy': return t('server.system.elaine_busy', usage)
+    case 'daily-limit': return t('server.system.elaine_daily_limit', usage)
+    case 'rate-limit': return t('server.system.elaine_rate_limit')
+    case 'too-long': return t('server.system.elaine_too_long')
+    case 'empty': return t('server.system.elaine_empty')
+    default: return t('server.system.elaine_disabled')
+  }
+}
+
+/**
+ * Pass a stored chat line to Elaine and say in the chat what happened:
+ * received (not signed in: not forwarded), forwarded, or failed with a
+ * reason. Fire and forget; never throws, never logs the text.
+ */
+function forwardToElaine(req, { sender, text, messageId }) {
+  if (!elaine.enabled || !elaineBody(text)) return
+  if (!mayQueuePrompt(req)) {
+    systemLine(t('server.system.elaineNotSignedIn'))
+    return
+  }
+  elaine.forward({ sender, text, messageId }).then(r => {
+    if (r.status === 'duplicate') { systemLine(t('server.system.elaineDuplicate')); return }
+    if (r.status === 'forwarded') {
+      const u = r.usage
+      systemLine(t('server.system.elaineForwarded', { today: u.today, maxPerDay: u.maxPerDay, running: u.running, maxConcurrent: u.maxConcurrent }) + (r.sessionUrl ? ` ${r.sessionUrl}` : ''))
+      console.log(`[elaine] forwarded message ${messageId}`)
+      return
+    }
+    const why = r.status === 'failed' ? t('server.system.elaineFailedWhy', { reason: r.reason ?? '?' }) : elaineWhy(r.status, r.usage ?? {})
+    systemLine(t('server.system.elaineNotForwarded', { why }))
+    console.warn(`[elaine] not forwarded message ${messageId}: ${r.status}${r.reason ? ` (${r.reason})` : ''}`)
+  }).catch(() => systemLine(t('server.system.elaineNotForwarded', { why: '?' })))
+}
+
 // ---------------------------------------------------------------------------
 // Chat — user messages from the office UI
 // ---------------------------------------------------------------------------
@@ -2516,6 +2569,10 @@ app.post('/chat', (req, res) => {
 
   // Broadcast to all WS clients
   broadcast({ type: 'chat_message', ...msg })
+
+  // A plain line goes on to Elaine (off by default), after it is stored and
+  // shown, so a failed forward never loses it
+  forwardToElaine(req, { sender: msg.sender, text: msg.text, messageId: msg.id })
 
   // Smart notification — ping when "claude" or "@claude" is mentioned
   if (/claude/i.test(text)) {
@@ -2987,8 +3044,17 @@ app.post('/settings', requireUi, (req, res) => {
  * Needs the bearer token: this speaks as an agent and writes to another agent's inbox.
  */
 app.post('/chat/reply', requireToken, (req, res) => {
-  const result = sendAgentMessage(req.body ?? {})
+  const body = req.body ?? {}
+  // A long answer from Elaine to the general chat goes out in numbered parts
+  // instead of being cut at 2000 characters (at most 10 parts)
+  const fromElaine = /^elaine$/i.test(String(body.sender ?? '').trim()) && !body.recipient
+  const parts = fromElaine && typeof body.text === 'string' && body.text.length > 2000 ? splitReply(body.text) : null
+  if (parts && parts.length > 10) return res.status(413).json({ error: 'Answer too long: send a summary and a link' })
+  const result = sendAgentMessage(parts ? { ...body, text: parts[0] } : body)
   if (result.error) return res.status(result.status).json({ error: result.error })
+  if (parts) for (const part of parts.slice(1)) sendAgentMessage({ ...body, text: part })
+  // Elaine's answer ends one running cloud session (the concurrency count)
+  if (/^elaine$/i.test(String(req.body?.sender ?? '').trim())) elaine.noteReply()
   res.json({ ok: true, id: result.msg.id, recipient: result.to, delivered: !!result.recipientAgent })
 })
 
