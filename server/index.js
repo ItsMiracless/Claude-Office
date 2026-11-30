@@ -180,6 +180,36 @@ function readElaineToken() {
     return readFileSync(file, 'utf8').trim()
   } catch { console.warn('[elaine] token file unreadable: gateway off'); return undefined }
 }
+// A credential for Elaine's cloud session only, accepted on POST /chat/reply
+// and POST /approval and nowhere else, so that session never holds the full
+// office token (which also answers /permission/:id, /settings, /event, /hook).
+// The reply path forces sender "Elaine" and no recipient with it.
+function readElaineReplyToken() {
+  const file = process.env.AGENT_OFFICE_ELAINE_REPLY_TOKEN_FILE
+  if (!file) return undefined
+  try {
+    if (statSync(file).mode & 0o077) { console.warn('[elaine] reply token file is readable by group/other: ignored'); return undefined }
+    const v = readFileSync(file, 'utf8').trim()
+    return v.length >= 32 ? v : undefined
+  } catch { return undefined }
+}
+const ELAINE_REPLY_TOKEN = readElaineReplyToken()
+function elaineScopedAuthed(req) {
+  const supplied = bearerToken(req)
+  if (!ELAINE_REPLY_TOKEN || typeof supplied !== 'string' || !supplied) return false
+  const a = Buffer.from(supplied, 'utf8'), b = Buffer.from(ELAINE_REPLY_TOKEN, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+/** Only these two routes take the Elaine-only credential. */
+function elaineScopedRoute(req) {
+  return req.method === 'POST' && (req.path === '/chat/reply' || req.path === '/approval')
+}
+/** Express middleware: the office token, or the Elaine-only credential (these two routes only). */
+function requireTokenOrElaine(req, res, next) {
+  if (tokenAuthed(req) || (elaineScopedRoute(req) && elaineScopedAuthed(req))) return next()
+  unauthorized(res, { error: 'Unauthorized' })
+}
+
 const elaine = process.env.AGENT_OFFICE_ELAINE === '1'
   ? createElaineGateway({ url: process.env.AGENT_OFFICE_ELAINE_URL, token: readElaineToken(), beta: process.env.AGENT_OFFICE_ELAINE_BETA || undefined })
   : createElaineGateway({})
@@ -1860,7 +1890,7 @@ app.use((req, res, next) => {
     return res.status(403).json({ error: 'Tailscale Funnel is not supported: use tailscale serve (tailnet only)' })
   }
   if (!isRemoteRequest(req)) return next()
-  if (remoteAuthed(req)) return next()
+  if (remoteAuthed(req) || (elaineScopedRoute(req) && elaineScopedAuthed(req))) return next()
   // Only the built UI's files go without a token; anything they do not hold is a 401
   if (remoteStatic && (req.method === 'GET' || req.method === 'HEAD')) {
     return remoteStatic(req, res, () => unauthorized(res, { error: 'Unauthorized: this office answers its proxy name only with a token' }))
@@ -2533,7 +2563,7 @@ function forwardToElaine(req, { sender, text, messageId }) {
 //                         exactly the card's action text; a card works once.
 // ---------------------------------------------------------------------------
 
-app.post('/approval', requireToken, (req, res) => {
+app.post('/approval', requireTokenOrElaine, (req, res) => {
   const body = req.body ?? {}
   let { action } = body
   if (body.kind === 'attach-repo') {
@@ -3111,8 +3141,12 @@ app.post('/settings', requireUi, (req, res) => {
  * recipient's session can pick it up like last-chat.
  * Needs the bearer token: this speaks as an agent and writes to another agent's inbox.
  */
-app.post('/chat/reply', requireToken, (req, res) => {
-  const body = req.body ?? {}
+app.post('/chat/reply', requireTokenOrElaine, (req, res) => {
+  const body = { ...(req.body ?? {}) }
+  // The Elaine-only credential speaks as Elaine to the general chat, nothing else
+  if (!tokenAuthed(req)) { body.sender = 'Elaine'; delete body.recipient; delete body.senderId; delete body.replyTo }
+  // Control and bidi characters never reach a chat line's sender
+  if (typeof body.sender === 'string') body.sender = body.sender.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()
   // A long answer from Elaine to the general chat goes out in numbered parts
   // instead of being cut at 2000 characters (at most 10 parts)
   const fromElaine = /^elaine$/i.test(String(body.sender ?? '').trim()) && !body.recipient
@@ -3121,8 +3155,8 @@ app.post('/chat/reply', requireToken, (req, res) => {
   const result = sendAgentMessage(parts ? { ...body, text: parts[0] } : body)
   if (result.error) return res.status(result.status).json({ error: result.error })
   if (parts) for (const part of parts.slice(1)) sendAgentMessage({ ...body, text: part })
-  // Elaine's answer ends one running cloud session (the concurrency count)
-  if (/^elaine$/i.test(String(req.body?.sender ?? '').trim())) elaine.noteReply()
+  // Only her final answer (final: true) ends one running cloud session; a progress note does not free a slot
+  if (/^elaine$/i.test(String(body.sender ?? '').trim()) && body.final === true) elaine.noteReply()
   res.json({ ok: true, id: result.msg.id, recipient: result.to, delivered: !!result.recipientAgent })
 })
 

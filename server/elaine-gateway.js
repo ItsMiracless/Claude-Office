@@ -135,7 +135,7 @@ export function createElaineGateway({
           'anthropic-version': '2023-06-01',
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ text: `office-chat message ${messageId ?? ''} from ${String(sender ?? '').slice(0, 40)}:\n${body}` }),
+        body: JSON.stringify({ text: `office-chat message ${messageId ?? ''} from ${String(sender ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 40)}:\n${body}` }),
       })
       if (!res.ok) {
         release(); seen.delete(key)

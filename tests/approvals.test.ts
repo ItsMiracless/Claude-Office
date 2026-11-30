@@ -179,3 +179,67 @@ describe('approval routes', () => {
     expect((await request(office_().app).get('/approvals')).status).toBe(401)
   })
 })
+
+describe('the Elaine-only credential', () => {
+  let office: Office | undefined
+  let dir: string | undefined
+  afterEach(() => { removeOffice(office); office = undefined; if (dir) rmSync(dir, { recursive: true, force: true }); dir = undefined; vi.unstubAllGlobals() })
+  const SCOPED = 'e'.repeat(48)
+
+  async function boot(env: Record<string, string> = {}) {
+    dir = mkdtempSync(join(tmpdir(), 'appr-scope-'))
+    const tok = join(dir, 'reply'); writeFileSync(tok, SCOPED); chmodSync(tok, 0o600)
+    const trig = join(dir, 'trig'); writeFileSync(trig, 'trigger-token-value'); chmodSync(trig, 0o600)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    office = await loadOffice({ env: { AGENT_OFFICE_ELAINE_REPLY_TOKEN_FILE: tok, AGENT_OFFICE_ELAINE: '1', AGENT_OFFICE_ELAINE_URL: 'https://api.anthropic.com/v1/claude_code/routines/t/fire', AGENT_OFFICE_ELAINE_TOKEN_FILE: trig, ...env } })
+    return office.server
+  }
+  const bearer = { Authorization: `Bearer ${SCOPED}` }
+
+  it('works on POST /chat/reply and POST /approval, and on nothing else', async () => {
+    const s = await boot()
+    expect((await request(s.app).post('/approval').set(bearer).send(CARD)).status).toBe(200)
+    expect((await request(s.app).post('/chat/reply').set(bearer).send({ sender: 'Elaine', text: 'halo' })).status).toBe(200)
+    for (const [method, path] of [['post', '/event'], ['post', '/hook/claude'], ['post', '/chat/video-mode'], ['post', '/chat/inbox/read'], ['post', '/permission/x'], ['post', '/settings'], ['get', '/approvals']] as const) {
+      const r = await (request(s.app) as unknown as Record<string, (p: string) => request.Test>)[method](path).set(bearer).send({})
+      expect(r.status, `${method} ${path}`).toBe(401)
+    }
+  })
+
+  it('through the proxy name too, and a wrong value of the same length is refused', async () => {
+    const HOST = 'office.test.example'
+    const s = await boot({ AGENT_OFFICE_ALLOWED_HOSTS: HOST })
+    const prox = (auth: string) => request(s.app).post('/approval').set('Host', HOST).set('X-Forwarded-For', '203.0.113.7').set('X-Forwarded-Proto', 'https').set('Authorization', auth).send(CARD)
+    expect((await prox(`Bearer ${SCOPED}`)).status).toBe(200)
+    expect((await prox(`Bearer ${'f'.repeat(48)}`)).status).toBe(401)
+    const proxEvent = request(s.app).post('/event').set('Host', HOST).set('X-Forwarded-For', '203.0.113.7').set('Authorization', `Bearer ${SCOPED}`).send({})
+    expect((await proxEvent).status).toBe(401)
+  })
+
+  it('speaks as Elaine to the general chat whatever it sends', async () => {
+    const s = await boot()
+    const r = await request(s.app).post('/chat/reply').set(bearer).send({ sender: 'Debugger', recipient: 'Someone', text: 'penyamaran' })
+    expect(r.status).toBe(200)
+    expect(r.body.recipient).toBeNull()
+    const rows = await request(s.app).get('/chat').set('Authorization', `Bearer ${s.AUTH_TOKEN}`)
+    const row = ((rows.body.messages ?? rows.body) as Array<{ text: string; sender: string }>).find(m => m.text === 'penyamaran')
+    expect(row?.sender).toBe('Elaine')
+  })
+
+  it('a reply file readable by others is ignored', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'appr-scope-'))
+    const tok = join(dir, 'reply'); writeFileSync(tok, SCOPED); chmodSync(tok, 0o644)
+    office = await loadOffice({ env: { AGENT_OFFICE_ELAINE_REPLY_TOKEN_FILE: tok } })
+    expect((await request(office.server.app).post('/approval').set(bearer).send(CARD)).status).toBe(401)
+  })
+})
+
+describe('card text', () => {
+  it('control, zero-width and bidi characters are refused in the action, summary and impact', () => {
+    const s = createApprovalStore()
+    for (const bad of ['a‮b', 'a​b', 'a\u0007b', 'a\u0085b', 'a﻿b']) {
+      for (const field of ['action', 'summary', 'impact']) expect(s.create({ ...CARD, [field]: bad }).ok, `${field} ${JSON.stringify(bad)}`).toBe(false)
+    }
+    expect(s.create({ ...CARD, action: 'baris satu\nbaris dua\tTab' }).ok).toBe(true)
+  })
+})

@@ -22,6 +22,8 @@ export const MAX_PENDING = 20
 export const MAX_ACTION_LEN = 1000
 export const MAX_SUMMARY_LEN = 300
 /** What a card may be about. `attach-repo` is for a repo that repoAccess says needs a card. */
+// Control, zero-width and bidi characters could make a card read differently from what it says
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/
 export const KINDS = Object.freeze(['merge', 'deploy', 'dns', 'database', 'send-external', 'delete', 'attach-repo'])
 /** How long a decided or expired card stays listed, so the page can show what happened. */
 const KEEP_DECIDED_MS = 10 * 60_000
@@ -81,9 +83,9 @@ export function createApprovalStore({ file, now = Date.now, ttlMs = CARD_TTL_MS,
      */
     create({ kind, action, summary, impact }) {
       if (!KINDS.includes(kind)) return { ok: false, reason: 'bad-kind' }
-      if (typeof action !== 'string' || !action.trim() || action.length > MAX_ACTION_LEN) return { ok: false, reason: 'bad-action' }
-      if (typeof summary !== 'string' || !summary.trim() || summary.length > MAX_SUMMARY_LEN) return { ok: false, reason: 'bad-summary' }
-      if (typeof impact !== 'string' || !impact.trim() || impact.length > MAX_SUMMARY_LEN) return { ok: false, reason: 'bad-impact' }
+      if (typeof action !== 'string' || !action.trim() || action.length > MAX_ACTION_LEN || HIDDEN.test(action)) return { ok: false, reason: 'bad-action' }
+      if (typeof summary !== 'string' || !summary.trim() || summary.length > MAX_SUMMARY_LEN || HIDDEN.test(summary)) return { ok: false, reason: 'bad-summary' }
+      if (typeof impact !== 'string' || !impact.trim() || impact.length > MAX_SUMMARY_LEN || HIDDEN.test(impact)) return { ok: false, reason: 'bad-impact' }
       prune()
       if ([...cards.values()].filter(c => c.status === 'pending').length >= maxPending) return { ok: false, reason: 'full' }
       const t = now()

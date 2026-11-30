@@ -142,7 +142,7 @@ Skema kartu (server, di memori + file 0600 di runtime dir):
 
 Endpoint:
 - `POST /approval` (token kantor; dipakai sesi cloud) membuat kartu.
-  Batas: kartu pending maksimum 20, `action` maksimum 2000.
+  Batas: kartu pending maksimum 20, `action` maksimum 1000 karakter, `summary` dan `impact` 300; karakter kontrol, nol-lebar dan bidi ditolak.
 - `POST /approval/:id` `{decision}` hanya dari halaman login (aturan sama
   dengan `mayQueuePrompt`) **dan** header `X-Office-Login`. Transisi atomik
   `pending -> approved|denied`; klik kedua mendapat 409 (anti-replay).
@@ -157,9 +157,15 @@ Endpoint:
   tindakan dibuat server (`add_repo <nama>`), bukan dari klien.
 - Klik Setuju memulai tugas dengan teks tindakan milik kartu; bila gagal mulai
   (batas sesi, jaringan), kartu kembali `pending` dan chat menjelaskan.
-- Daftar kartu dibaca dengan polling 5 detik (belum lewat WebSocket).
-- Status kartu disiarkan lewat WebSocket; UI gaya piksel, tombol fokus
-  keyboard, status juga dalam teks (bukan hanya warna).
+- Sesi cloud Elaine tidak memegang token kantor penuh: kredensial khusus
+  (`AGENT_OFFICE_ELAINE_REPLY_TOKEN_FILE`) hanya diterima di `POST /chat/reply`
+  (dipaksa sender Elaine, tanpa penerima) dan `POST /approval`.
+- Kartu adalah kontrol **lunak**. Kontrol keras ada di panduan VPS: branch
+  protection, tanpa secret deploy/DNS di environment Elaine, push hanya `claude/*`.
+- Hanya jawaban akhir (`final: true`) membebaskan slot sesi, bukan catatan kemajuan.
+- Antrean, batas sesi dan kunci idempotensi ada di memori dan hilang saat restart.
+- UI: daftar kartu dibaca dengan polling 5 detik (belum WebSocket); tombol
+  sungguhan dengan fokus keyboard, status juga dalam teks (bukan hanya warna).
 
 ## 6. Model ancaman
 

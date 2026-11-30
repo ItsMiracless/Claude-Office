@@ -227,3 +227,29 @@ describe('POST /chat forwards to Elaine', () => {
     expect(msg!.recipient ?? null).toBeNull()
   })
 })
+
+describe('only a final answer frees a running slot', () => {
+  it('a progress note leaves the count, final: true frees one', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'elaine-final-'))
+    const tok = join(dir, 't'); writeFileSync(tok, TOKEN); chmodSync(tok, 0o600)
+    vi.stubGlobal('fetch', okFetch())
+    const office = await loadOffice({ env: { AGENT_OFFICE_ELAINE: '1', AGENT_OFFICE_ELAINE_URL: URL_OK, AGENT_OFFICE_ELAINE_TOKEN_FILE: tok } })
+    try {
+      const auth = { Authorization: `Bearer ${office.server.AUTH_TOKEN}`, Authorization2: '' }
+      const ui = { Authorization: `Bearer ${office.server.UI_TOKEN}` }
+      await request(office.server.app).post('/chat').set(ui).send({ sender: 'Boss', text: 'satu' })
+      await new Promise(r => setTimeout(r, 30))
+      const lines = async () => ((await request(office.server.app).get('/chat').set('Authorization', auth.Authorization)).body.messages ?? []) as Array<{ text: string }>
+      expect((await lines()).some(m => m.text.includes('1/2 running'))).toBe(true)
+      await request(office.server.app).post('/chat/reply').set('Authorization', auth.Authorization).send({ sender: 'Elaine', text: 'sedang jalan' })
+      await request(office.server.app).post('/chat').set(ui).send({ sender: 'Boss', text: 'dua' })
+      await request(office.server.app).post('/chat').set(ui).send({ sender: 'Boss', text: 'tiga' })
+      await new Promise(r => setTimeout(r, 30))
+      expect((await lines()).some(m => m.text.includes('2 sessions are already running'))).toBe(true)
+      await request(office.server.app).post('/chat/reply').set('Authorization', auth.Authorization).send({ sender: 'Elaine', text: 'beres', final: true })
+      await request(office.server.app).post('/chat').set(ui).send({ sender: 'Boss', text: 'empat' })
+      await new Promise(r => setTimeout(r, 30))
+      expect((await lines()).filter(m => m.text.startsWith('📤')).length).toBe(3)
+    } finally { removeOffice(office); rmSync(dir, { recursive: true, force: true }); vi.unstubAllGlobals() }
+  })
+})
