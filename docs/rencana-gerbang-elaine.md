@@ -1,6 +1,6 @@
 # Rencana: Gerbang Elaine
 
-Status: **rancangan Fase 0, menunggu keputusan Irvin.** Belum ada kode.
+Status: Fase 0 (rancangan) dan Fase 1 (penerus, mati secara default) sudah ada. Keputusan Irvin yang belum dijawab diambil dari default rancangan: opsi B, `Taxation` wajib kartu, batas 2 bersamaan / 20 per hari.
 
 Tujuan: pesan biasa di chat #office-general (office.irvinhub.com) diteruskan ke
 Elaine, kepala tim agent, yang berjalan di sesi cloud claude.ai/code. Jawaban
@@ -92,7 +92,7 @@ sebelum Irvin menyalakannya.
 3. Penerus mencatat status di chat: `diterima` -> `diteruskan` (dengan id sesi)
    atau `gagal` (dengan alasan). Pesan tidak pernah hilang diam-diam.
 4. Idempotensi: kunci = hash(pengirim, teks, id pesan chat). Kunci yang sama
-   dalam jendela 10 menit tidak memicu sesi kedua.
+   dalam jendela 2 menit tidak memicu sesi kedua (jendela pendek supaya "ya" yang sengaja diulang tetap lolos).
 5. Batas: panjang pesan 2000 (sama dengan klem chat), laju per sesi login,
    maksimum sesi cloud bersamaan (default 2), penghitung sesi per hari
    sebagai perkiraan kuota, ditampilkan di chat saat ada penerusan.

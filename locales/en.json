@@ -1471,7 +1471,18 @@
       "whenIdle": "it is not working now, so it gets it when its next turn ends (the office cannot start a turn by itself: give it any prompt in its terminal)",
       "queued": "📨 Queued for {name}: {when}",
       "queuedInLine": "📨 Queued for {name} (#{position} in line): {when}",
-      "needsToken": "🔒 {command} needs the office auth token — run {script} from the office checkout, which sends it (see README › Chat)"
+      "needsToken": "🔒 {command} needs the office auth token — run {script} from the office checkout, which sends it (see README › Chat)",
+      "elaineNotSignedIn": "🔒 Elaine did not get this line: only the signed-in office page is forwarded (sign in again at /login)",
+      "elaineForwarded": "📤 Forwarded to Elaine ({today}/{maxPerDay} sessions today, {running}/{maxConcurrent} running)",
+      "elaineDuplicate": "♻️ Same line already sent to Elaine a moment ago; not sent twice",
+      "elaineNotForwarded": "⚠️ Not forwarded to Elaine: {why}",
+      "elaineFailedWhy": "the call failed ({reason}); the line stays here, send it again",
+      "elaine_busy": "{running} sessions are already running (limit {maxConcurrent}); wait for an answer",
+      "elaine_daily_limit": "daily limit reached ({today}/{maxPerDay} sessions)",
+      "elaine_rate_limit": "too many lines in a minute; wait a moment",
+      "elaine_too_long": "the line is longer than 2000 characters",
+      "elaine_empty": "nothing to send",
+      "elaine_disabled": "the gateway is off"
     },
     "agents": {
       "starting": "started on: {task}",
