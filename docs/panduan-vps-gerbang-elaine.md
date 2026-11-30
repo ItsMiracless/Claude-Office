@@ -154,11 +154,11 @@ hanya diterima di dua route: `POST /chat/reply` dan `POST /approval`.
 Di VPS (nilai tidak ditampilkan):
 
 ```bash
+[ -f /etc/systemd/system/claude-office.service.d/elaine.conf ] || { echo "Selesaikan Langkah 3 dulu (elaine.conf belum ada)"; return 1 2>/dev/null || exit 1; }
 RUN_AS=$(systemctl show -p User --value claude-office)
 install -m 600 -o "$RUN_AS" /dev/null /etc/claude-office/elaine-reply-token
 openssl rand -hex 32 > /etc/claude-office/elaine-reply-token
 ls -l /etc/claude-office/elaine-reply-token
-[ -f /etc/systemd/system/claude-office.service.d/elaine.conf ] || { echo "Selesaikan Langkah 3 dulu (elaine.conf belum ada)"; false; } &&
 cat >> /etc/systemd/system/claude-office.service.d/elaine.conf <<'EOF'
 Environment=AGENT_OFFICE_ELAINE_REPLY_TOKEN_FILE=/etc/claude-office/elaine-reply-token
 EOF
@@ -217,9 +217,10 @@ lalu kembali ke `main` agar `git pull` berikutnya normal:
 
 ```bash
 B=/root/backup-elaine-GANTI
-git -C ~/claude-office checkout "$(cat "$B/versi-lama.txt")"
-bash ~/claude-office/deploy/install-vps.sh office.irvinhub.com
-git -C ~/claude-office checkout main
+[ -z "$(git -C ~/claude-office status --porcelain)" ] || { echo "Ada perubahan lokal di ~/claude-office: bereskan dulu"; false; } &&
+git -C ~/claude-office checkout "$(cat "$B/versi-lama.txt")" &&
+bash ~/claude-office/deploy/install-vps.sh office.irvinhub.com &&
+git -C ~/claude-office checkout main &&
 systemctl is-active claude-office
 ```
 
