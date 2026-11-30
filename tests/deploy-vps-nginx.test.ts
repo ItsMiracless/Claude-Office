@@ -46,12 +46,23 @@ describe('install-vps.sh: nginx for POST /chat', () => {
     expect(locations).toMatch(/location = \/_claude_office_login_state \{\s+internal;\s+proxy_pass http:\/\/127\.0\.0\.1:3340\/auth\/check\?mode=soft;/)
   })
 
-  it('every proxied location overrides the client\'s X-Office-Login; it is empty unless /chat set it', () => {
+  it('every proxied location overrides the client\'s X-Office-Login; it is empty unless /chat or /approval/ set it', () => {
     expect(proxy).toContain('proxy_set_header X-Office-Login $claude_office_login;')
     expect(locations).toContain('set $claude_office_login "";')
     // No location reaches the office except through the snippet
     expect(locations).not.toContain('127.0.0.1:3334')
-    expect(locations.match(/\$claude_office_login \$upstream_http_x_office_login/g)).toHaveLength(1)
+    // Only /chat and the approval decisions read the login state
+    expect(locations.match(/\$claude_office_login \$upstream_http_x_office_login/g)).toHaveLength(2)
+  })
+
+  it('location ^~ /approval/ gets the login header like /chat, and GET /approvals does not', () => {
+    const line = locations.split('\n').find(l => l.startsWith('location ^~ /approval/ ')) ?? ''
+    expect(line).toContain('auth_request /_claude_office_login_state;')
+    expect(line).toContain('auth_request_set $claude_office_login $upstream_http_x_office_login;')
+    expect(line).toContain('include /etc/nginx/snippets/claude-office-proxy.conf;')
+    expect(line).not.toContain('error_page 401')
+    // The list route falls through to the token-protected catch-all
+    expect(locations).not.toMatch(/location (=|\^~) \/approvals/)
   })
 
   it('the office trusts the header only where nginx is the proxy (AGENT_OFFICE_LOGIN_HEADER)', () => {

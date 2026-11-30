@@ -774,6 +774,25 @@
       "whiteboard": "planning at the whiteboard",
       "calledIn": "{boss} called {name} in for {task}",
       "offDuty": "job done, back to the office routine"
+    },
+    "approval": {
+      "ariaLabel": "Approval requests from Elaine",
+      "title": "Approve? {summary}",
+      "action": "Action:",
+      "impact": "Impact:",
+      "expires": "Expires {time}. Works once, only for this exact action.",
+      "approve": "Approve",
+      "deny": "Deny",
+      "failed": "Not sent: the card may be used up, expired, or this page is not signed in. Reload and try again.",
+      "kind": {
+        "merge": "merge",
+        "deploy": "deploy",
+        "dns": "DNS",
+        "database": "database",
+        "send_external": "send outside",
+        "delete": "delete",
+        "attach_repo": "attach repo"
+      }
     }
   },
   "chatter": {
@@ -1482,7 +1501,13 @@
       "elaine_rate_limit": "too many lines in a minute; wait a moment",
       "elaine_too_long": "the line is longer than 2000 characters",
       "elaine_empty": "nothing to send",
-      "elaine_disabled": "the gateway is off"
+      "elaine_disabled": "the gateway is off",
+      "approvalCard": "🛡️ Approval needed: {summary} (answer on the card)",
+      "approvalNotSignedIn": "🔒 Only the signed-in office page can answer an approval card (sign in again at /login)",
+      "approvalUnusable": "⛔ That approval card can no longer be used ({reason})",
+      "approvalDenied": "🚫 Denied: {summary}",
+      "approvalApproved": "✅ Approved: {summary}. Elaine is starting the task.",
+      "approvalNotStarted": "⚠️ Approved, but the task did not start: {why}. The card is back; click again to retry"
     },
     "agents": {
       "starting": "started on: {task}",

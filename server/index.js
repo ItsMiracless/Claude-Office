@@ -51,6 +51,8 @@ import { translateFor, TOOLS } from './tools/index.js'
 import { createRecap, recapLine, isRecapDate, localDate } from './recap.js'
 import { setLanguage, getLanguage, hasLanguage, languages, t } from './i18n.js'
 import { toolFromStatus, topicOf, nameIn, isMachinePrompt, promptAgentId, handbackFacts } from '../shared/activity.js'
+import { createApprovalStore } from './approvals.js'
+import { repoAccess } from '../shared/repo-access.js'
 import { createElaineGateway, elaineBody, splitReply } from './elaine-gateway.js'
 import { createPromptQueue, parseMention, resolveMention, mentionName, MARKER_DIR_NAME, MAX_PROMPT_LEN, MAX_QUEUED_PER_SESSION } from './prompt-queue.js'
 
@@ -181,6 +183,8 @@ function readElaineToken() {
 const elaine = process.env.AGENT_OFFICE_ELAINE === '1'
   ? createElaineGateway({ url: process.env.AGENT_OFFICE_ELAINE_URL, token: readElaineToken(), beta: process.env.AGENT_OFFICE_ELAINE_BETA || undefined })
   : createElaineGateway({})
+
+const approvals = createApprovalStore({ file: join(RUNTIME_DIR, 'approvals.json') })
 
 // What the server writes: 32 random bytes as 64 lowercase hex digits
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/
@@ -2515,6 +2519,70 @@ function forwardToElaine(req, { sender, text, messageId }) {
     console.warn(`[elaine] not forwarded message ${messageId}: ${r.status}${r.reason ? ` (${r.reason})` : ''}`)
   }).catch(() => systemLine(t('server.system.elaineNotForwarded', { why: '?' })))
 }
+
+// ---------------------------------------------------------------------------
+// Approval cards (server/approvals.js, docs/rencana-gerbang-elaine.md §5)
+//
+//   POST /approval        office token (Elaine's cloud session, via the network
+//                         secret): make a card for a risky action, then end the turn
+//   GET  /approvals       office page (UI token) or token: the cards
+//   POST /approval/:id    {decision: approve|deny, actionHash}: only the
+//                         signed-in office page (mayQueuePrompt: the UI token,
+//                         and online also X-Office-Login from nginx and a
+//                         loopback peer). Approve starts the follow-up task for
+//                         exactly the card's action text; a card works once.
+// ---------------------------------------------------------------------------
+
+app.post('/approval', requireToken, (req, res) => {
+  const body = req.body ?? {}
+  let { action } = body
+  if (body.kind === 'attach-repo') {
+    // Only a repository that needs a card gets one, and the action is built here
+    if (repoAccess(body.repo) !== 'card') return res.status(400).json({ error: 'repo needs no card or is not one of the office repositories' })
+    action = `add_repo ${String(body.repo).trim().split('/').pop()}`
+  }
+  const made = approvals.create({ kind: body.kind, action, summary: body.summary, impact: body.impact })
+  if (!made.ok) return res.status(made.reason === 'full' ? 429 : 400).json({ error: `card not made: ${made.reason}` })
+  systemLine(t('server.system.approvalCard', { summary: made.card.summary }))
+  console.log(`[approval] card ${made.card.id.slice(0, 8)} (${made.card.kind})`)
+  res.json({ ok: true, id: made.card.id, expiresAt: made.card.expiresAt })
+})
+
+app.get('/approvals', requireUi, (_req, res) => {
+  res.json({ cards: approvals.list() })
+})
+
+app.post('/approval/:id', requireUi, (req, res) => {
+  // The UI token only (the page's own): the office token belongs to hooks, scripts and Elaine herself, who must never approve her own card
+  if (!uiTokenMatches(bearerToken(req)) || !mayQueuePrompt(req)) {
+    systemLine(t('server.system.approvalNotSignedIn'))
+    console.warn('[approval] refused a decision: not the signed-in office page')
+    return unauthorized(res, { error: 'Answering a card needs the signed-in office page' })
+  }
+  const { decision, actionHash: hash } = req.body ?? {}
+  const done = approvals.decide(req.params.id, decision, hash)
+  if (!done.ok) {
+    const status = done.reason === 'unknown' ? 404 : done.reason === 'expired' ? 410 : done.reason === 'used' ? 409 : 400
+    if (done.reason === 'used' || done.reason === 'expired') systemLine(t('server.system.approvalUnusable', { reason: done.reason }))
+    return res.status(status).json({ error: `card not answered: ${done.reason}` })
+  }
+  const card = done.card
+  if (decision === 'deny') {
+    systemLine(t('server.system.approvalDenied', { summary: card.summary }))
+    return res.json({ ok: true, card })
+  }
+  // Approved: the follow-up task carries the card's own action text and nothing a client sent
+  elaine.forward({ sender: 'Boss', text: `disetujui: kerjakan persis tindakan berikut dan tidak yang lain.\n[kartu ${card.id}] ${card.action}`, messageId: card.id.slice(0, 8) }).then(r => {
+    if (r.status === 'forwarded') {
+      systemLine(t('server.system.approvalApproved', { summary: card.summary }) + (r.sessionUrl ? ` ${r.sessionUrl}` : ''))
+      return res.json({ ok: true, card })
+    }
+    // Could not start: the card goes back to pending so a second click can try again
+    approvals.reopen(card.id)
+    systemLine(t('server.system.approvalNotStarted', { why: r.status === 'failed' ? t('server.system.elaineFailedWhy', { reason: r.reason ?? '?' }) : elaineWhy(r.status, r.usage ?? {}) }))
+    return res.status(r.status === 'disabled' ? 409 : 503).json({ error: `follow-up not started: ${r.status}` })
+  }).catch(() => { approvals.reopen(card.id); res.status(503).json({ error: 'follow-up not started' }) })
+})
 
 // ---------------------------------------------------------------------------
 // Chat — user messages from the office UI

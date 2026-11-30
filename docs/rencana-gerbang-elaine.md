@@ -1,6 +1,6 @@
 # Rencana: Gerbang Elaine
 
-Status: Fase 0 (rancangan) dan Fase 1 (penerus, mati secara default) sudah ada. Keputusan Irvin yang belum dijawab diambil dari default rancangan: opsi B, `Taxation` wajib kartu, batas 2 bersamaan / 20 per hari.
+Status: Fase 0 sampai 4 sudah ada sebagai PR (penerus mati secara default). Panduan VPS: [panduan-vps-gerbang-elaine.md](panduan-vps-gerbang-elaine.md). Keputusan Irvin yang belum dijawab diambil dari default rancangan: opsi B, `Taxation` wajib kartu, batas 2 bersamaan / 20 per hari.
 
 Tujuan: pesan biasa di chat #office-general (office.irvinhub.com) diteruskan ke
 Elaine, kepala tim agent, yang berjalan di sesi cloud claude.ai/code. Jawaban
@@ -148,8 +148,16 @@ Endpoint:
   `pending -> approved|denied`; klik kedua mendapat 409 (anti-replay).
   Nginx butuh blok `location ^~ /approval/` dengan pola `/chat`
   (`auth_request` soft + `X-Office-Login`). Nama file ada di bagian 8.
-- CSRF: UI token (bearer, bukan cookie) wajib, jadi situs lain tidak bisa
-  memicu klik; cek `Origin` seperti route lain.
+- Keputusan hanya dengan **UI token** (bukan token kantor, bahkan di mesin lokal),
+  jadi Elaine, hook dan skrip tidak bisa menyetujui kartunya sendiri. Online juga
+  wajib `X-Office-Login` dari nginx dan peer loopback.
+- CSRF: UI token adalah bearer header, bukan cookie, jadi situs lain tidak bisa
+  memicu klik.
+- Kartu `attach-repo` hanya untuk repo yang `repoAccess()` nilai `card`; teks
+  tindakan dibuat server (`add_repo <nama>`), bukan dari klien.
+- Klik Setuju memulai tugas dengan teks tindakan milik kartu; bila gagal mulai
+  (batas sesi, jaringan), kartu kembali `pending` dan chat menjelaskan.
+- Daftar kartu dibaca dengan polling 5 detik (belum lewat WebSocket).
 - Status kartu disiarkan lewat WebSocket; UI gaya piksel, tombol fokus
   keyboard, status juga dalam teks (bukan hanya warna).
 

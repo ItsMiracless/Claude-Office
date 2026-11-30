@@ -1,0 +1,8 @@
+/* Approval cards (src/components/ApprovalCards.tsx): the permission stack's look, one slot higher. */
+.approval-stack { bottom: 240px; }
+.approval-card { border-color: var(--perm-remember); }
+.approval-body { font-size: 12px; line-height: 1.4; margin: 6px 0 8px; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.approval-body code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; }
+.approval-error { margin-top: 6px; font-size: 11px; font-weight: 700; color: var(--perm-deny); }
+.approval-card .perm-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.approval-card .perm-btn:disabled { opacity: 0.55; cursor: not-allowed; }

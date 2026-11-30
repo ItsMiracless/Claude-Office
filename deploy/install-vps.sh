@@ -244,6 +244,10 @@ location ^~ /rooms/    { auth_request /_claude_office_auth; auth_request_set \$c
 # X-Office-Login, which `@<session> <prompt>` needs (docs/reference.md)
 location = /chat       { auth_request /_claude_office_login_state; auth_request_set \$claude_office_login \$upstream_http_x_office_login; auth_request_set \$co_cookie \$upstream_http_set_cookie; add_header Set-Cookie \$co_cookie; include /etc/nginx/snippets/claude-office-proxy.conf; }
 
+# approval cards (docs/rencana-gerbang-elaine.md): the decision POST also gets
+# X-Office-Login from the login cookie; the server wants it on top of the UI token
+location ^~ /approval/ { auth_request /_claude_office_login_state; auth_request_set \$claude_office_login \$upstream_http_x_office_login; auth_request_set \$co_cookie \$upstream_http_set_cookie; add_header Set-Cookie \$co_cookie; include /etc/nginx/snippets/claude-office-proxy.conf; }
+
 # data routes + WebSocket: protected by the office token
 location / { include /etc/nginx/snippets/claude-office-proxy.conf; }
 EOF2
