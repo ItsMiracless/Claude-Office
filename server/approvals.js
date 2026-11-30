@@ -22,8 +22,8 @@ export const MAX_PENDING = 20
 export const MAX_ACTION_LEN = 1000
 export const MAX_SUMMARY_LEN = 300
 /** What a card may be about. `attach-repo` is for a repo that repoAccess says needs a card. */
-// Control, zero-width and bidi characters could make a card read differently from what it says
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff]/
+// Control, format (zero-width, bidi) and default-ignorable characters could make a card read differently from what it says
+const HIDDEN = /(?![\t\n\r])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029]/u
 export const KINDS = Object.freeze(['merge', 'deploy', 'dns', 'database', 'send-external', 'delete', 'attach-repo'])
 /** How long a decided or expired card stays listed, so the page can show what happened. */
 const KEEP_DECIDED_MS = 10 * 60_000
