@@ -178,7 +178,7 @@ describe('server/lan.js: LAN_FULL_ROUTES is an allowlist', () => {
     const guarded: Array<[string, string]> = []
     for (const file of ['index.js', 'permissions.js', 'status.js', 'tasks.js', 'sessions.js', 'health.js']) {
       const src = readFileSync(join(__dirname, '..', 'server', file), 'utf8')
-      for (const m of src.matchAll(/app\.(get|post|put|delete|patch)\('([^']+)',\s*requireToken(?:Rpc)?\b/g)) {
+      for (const m of src.matchAll(/app\.(get|post|put|delete|patch)\('([^']+)',\s*requireToken(?:Rpc|OrElaine)?\b/g)) {
         guarded.push([m[1].toUpperCase(), m[2].replace(/:[a-zA-Z]+/g, 'x1')])
       }
     }
@@ -202,8 +202,12 @@ describe('server/lan.js: LAN_FULL_ROUTES is an allowlist', () => {
       }
     }
     walk(join(__dirname, '..', 'src'))
-    expect([...paths].sort()).toEqual(['/agents/', '/chat', '/chat/cron-state', '/config', '/permission/', '/recap', '/roster', '/settings'])
+    expect([...paths].sort()).toEqual(['/agents/', '/approval/', '/approvals', '/chat', '/chat/cron-state', '/config', '/permission/', '/recap', '/roster', '/settings'])
+    // Approval cards: the phone link is never the signed-in office page, so it may not answer them
+    // (ApprovalCards does not fetch on a phone-full page, and the gate has no route for them)
+    for (const [method, path] of [['GET', '/approvals'], ['POST', '/approval/some-id']]) expect(lanFullRouteAllowed(method, path), `${method} ${path}`).toBe(false)
     for (const path of paths) {
+      if (path === '/approval/' || path === '/approvals') continue
       const probe = path.endsWith('/') ? `${path}some-id` : path
       expect(LAN_FULL_ROUTES.some(([, pattern]) => (pattern as RegExp).test(probe)), probe).toBe(true)
     }

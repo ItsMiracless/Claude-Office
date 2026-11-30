@@ -144,6 +144,26 @@ meminta UI token halaman kantor dan koneksi dari nginx di mesin yang sama. Token
 kantor (hook/laptop) dan link ponsel Wi-Fi tidak bisa. Ditolak? Chat menulis
 *🔒 Only the signed-in office page …*: login ulang di `/login`.
 
+## 6. Gerbang Elaine (opsional, mati secara default)
+
+Pesan biasa di chat (bukan `/perintah`, bukan `@nama-sesi` yang cocok) bisa
+diteruskan ke Elaine di sesi cloud lewat *routine API trigger*. Rancangan:
+`docs/rencana-gerbang-elaine.md`. Hanya halaman kantor yang login yang
+diteruskan; chat menulis 📤 (diteruskan), ⚠️ (gagal, pesan tetap ada) atau 🔒.
+
+Isi lewat unit systemd `claude-office` (jangan di command line):
+
+```
+Environment=AGENT_OFFICE_ELAINE=1
+Environment=AGENT_OFFICE_ELAINE_URL=<URL trigger dari claude.ai/code>
+Environment=AGENT_OFFICE_ELAINE_TOKEN_FILE=/etc/claude-office/elaine-token
+```
+
+File token berizin `600` (jika terbaca group/other, gerbang mati). URL harus
+`https://api.anthropic.com/v1/claude_code/routines/<id>/fire`. Batas: 2 sesi
+berjalan, 20 per hari, 5 per menit. Matikan: hapus `AGENT_OFFICE_ELAINE=1`,
+`sudo systemctl restart claude-office`.
+
 ## Perintah berguna di VPS
 
 ```bash

@@ -15,6 +15,7 @@ import SessionStrip from './components/SessionStrip'
 import Meters from './components/Meters'
 import AgentCard from './components/AgentCard'
 import PermissionCards from './components/PermissionCard'
+import ApprovalCards from './components/ApprovalCards'
 import { isPermissionEvent, reducePermissions, setUiToken, type PermissionAction, type PermissionCardState } from './permissions'
 import StatusStrip from './components/StatusStrip'
 import SettingsPanel from './components/SettingsPanel'
@@ -1728,7 +1729,7 @@ const App: React.FC = () => {
         title={`${titlePrefix}${variant === 'incident' ? 'PROD IS DOWN' : 'AGENT OFFICE'}`}
         scene={scene}
         sessions={<SessionStrip sessions={sessions} agents={agents} />}
-        permissions={<PermissionCards cards={permissionCards} dispatch={dispatchPermissions} readOnly={readOnly} explainRemember />}
+        permissions={<><PermissionCards cards={permissionCards} dispatch={dispatchPermissions} readOnly={readOnly} explainRemember /><ApprovalCards /></>}
         pending={permissionCards.filter(c => !c.resolved).length}
         chat={
           <SlackChat
@@ -1835,6 +1836,7 @@ const App: React.FC = () => {
       <AgentCard agentId={inspectedId} agent={agents.find(a => a.id === inspectedId)} sessions={sessions} onClose={() => setInspectedId(null)} />
       <div className="chat-column">
       {!isSimMode && <PermissionCards cards={permissionCards} dispatch={dispatchPermissions} readOnly={readOnly} />}
+      {!isSimMode && !readOnly && <ApprovalCards />}
       <Meters onNotice={text => addMsg('system', 'default', '#8b8d91', text, true)} />
       <SlackChat
         messages={messages}

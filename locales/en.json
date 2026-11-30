@@ -774,6 +774,25 @@
       "whiteboard": "planning at the whiteboard",
       "calledIn": "{boss} called {name} in for {task}",
       "offDuty": "job done, back to the office routine"
+    },
+    "approval": {
+      "ariaLabel": "Approval requests from Elaine",
+      "title": "Approve? {summary}",
+      "action": "Action:",
+      "impact": "Impact:",
+      "expires": "Expires {time}. Works once, only for this exact action.",
+      "approve": "Approve",
+      "deny": "Deny",
+      "failed": "Not sent: the card may be used up, expired, or this page is not signed in. Reload and try again.",
+      "kind": {
+        "merge": "merge",
+        "deploy": "deploy",
+        "dns": "DNS",
+        "database": "database",
+        "send_external": "send outside",
+        "delete": "delete",
+        "attach_repo": "attach repo"
+      }
     }
   },
   "chatter": {
@@ -1471,7 +1490,24 @@
       "whenIdle": "it is not working now, so it gets it when its next turn ends (the office cannot start a turn by itself: give it any prompt in its terminal)",
       "queued": "📨 Queued for {name}: {when}",
       "queuedInLine": "📨 Queued for {name} (#{position} in line): {when}",
-      "needsToken": "🔒 {command} needs the office auth token — run {script} from the office checkout, which sends it (see README › Chat)"
+      "needsToken": "🔒 {command} needs the office auth token — run {script} from the office checkout, which sends it (see README › Chat)",
+      "elaineNotSignedIn": "🔒 Elaine did not get this line: only the signed-in office page is forwarded (sign in again at /login)",
+      "elaineForwarded": "📤 Forwarded to Elaine ({today}/{maxPerDay} sessions today, {running}/{maxConcurrent} running)",
+      "elaineDuplicate": "♻️ Same line already sent to Elaine a moment ago; not sent twice",
+      "elaineNotForwarded": "⚠️ Not forwarded to Elaine: {why}",
+      "elaineFailedWhy": "the call failed ({reason}); the line stays here, send it again",
+      "elaine_busy": "{running} sessions are already running (limit {maxConcurrent}); wait for an answer",
+      "elaine_daily_limit": "daily limit reached ({today}/{maxPerDay} sessions)",
+      "elaine_rate_limit": "too many lines in a minute; wait a moment",
+      "elaine_too_long": "the line is longer than 2000 characters",
+      "elaine_empty": "nothing to send",
+      "elaine_disabled": "the gateway is off",
+      "approvalCard": "🛡️ Approval needed: {summary} (answer on the card)",
+      "approvalNotSignedIn": "🔒 Only the signed-in office page can answer an approval card (sign in again at /login)",
+      "approvalUnusable": "⛔ That approval card can no longer be used ({reason})",
+      "approvalDenied": "🚫 Denied: {summary}",
+      "approvalApproved": "✅ Approved: {summary}. Elaine is starting the task.",
+      "approvalNotStarted": "⚠️ Approved, but the task did not start: {why}. The card is back; click again to retry"
     },
     "agents": {
       "starting": "started on: {task}",

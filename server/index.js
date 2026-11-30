@@ -23,7 +23,7 @@ import express from 'express'
 import { createServer, STATUS_CODES } from 'http'
 import { createServer as createTlsServer } from 'https'
 import { WebSocketServer, WebSocket } from 'ws'
-import { readFileSync, existsSync, writeFileSync, mkdirSync, realpathSync, chmodSync, unlinkSync, openSync, fstatSync, closeSync, constants as fsConstants } from 'fs'
+import { readFileSync, statSync, existsSync, writeFileSync, mkdirSync, realpathSync, chmodSync, unlinkSync, openSync, fstatSync, closeSync, constants as fsConstants } from 'fs'
 import { homedir } from 'os'
 import { join, basename } from 'path'
 import { randomBytes, timingSafeEqual, createHmac } from 'crypto'
@@ -52,6 +52,9 @@ import { createRecap, recapLine, isRecapDate, localDate } from './recap.js'
 import { createUsage, parseDays } from './usage.js'
 import { setLanguage, getLanguage, hasLanguage, languages, t } from './i18n.js'
 import { toolFromStatus, topicOf, nameIn, isMachinePrompt, promptAgentId, handbackFacts } from '../shared/activity.js'
+import { createApprovalStore } from './approvals.js'
+import { repoAccess } from '../shared/repo-access.js'
+import { createElaineGateway, elaineBody, splitReply } from './elaine-gateway.js'
 import { createPromptQueue, parseMention, resolveMention, mentionName, MARKER_DIR_NAME, MAX_PROMPT_LEN, MAX_QUEUED_PER_SESSION } from './prompt-queue.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -166,6 +169,53 @@ const promptQueue = createPromptQueue({
     console.log(`[prompt-queue] expired ${item.id} for ${sessionId}`)
   },
 })
+
+// Gerbang Elaine (server/elaine-gateway.js, docs/rencana-gerbang-elaine.md):
+// off unless AGENT_OFFICE_ELAINE=1. The trigger token is read from a 0600
+// file (AGENT_OFFICE_ELAINE_TOKEN_FILE), never from the command line or a log.
+function readElaineToken() {
+  const file = process.env.AGENT_OFFICE_ELAINE_TOKEN_FILE
+  if (!file) return undefined
+  try {
+    if (statSync(file).mode & 0o077) { console.warn('[elaine] token file is readable by group/other: gateway off'); return undefined }
+    return readFileSync(file, 'utf8').trim()
+  } catch { console.warn('[elaine] token file unreadable: gateway off'); return undefined }
+}
+// A credential for Elaine's cloud session only, accepted on POST /chat/reply
+// and POST /approval and nowhere else, so that session never holds the full
+// office token (which also answers /permission/:id, /settings, /event, /hook).
+// The reply path forces sender "Elaine" and no recipient with it.
+function readElaineReplyToken() {
+  const file = process.env.AGENT_OFFICE_ELAINE_REPLY_TOKEN_FILE
+  if (!file) return undefined
+  try {
+    if (statSync(file).mode & 0o077) { console.warn('[elaine] reply token file is readable by group/other: ignored'); return undefined }
+    const v = readFileSync(file, 'utf8').trim()
+    return v.length >= 32 ? v : undefined
+  } catch { return undefined }
+}
+const ELAINE_REPLY_TOKEN = readElaineReplyToken()
+function elaineScopedAuthed(req) {
+  const supplied = bearerToken(req)
+  if (!ELAINE_REPLY_TOKEN || typeof supplied !== 'string' || !supplied) return false
+  const a = Buffer.from(supplied, 'utf8'), b = Buffer.from(ELAINE_REPLY_TOKEN, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+/** Only these two routes take the Elaine-only credential. */
+function elaineScopedRoute(req) {
+  return req.method === 'POST' && (req.path === '/chat/reply' || req.path === '/approval')
+}
+/** Express middleware: the office token, or the Elaine-only credential (these two routes only). */
+function requireTokenOrElaine(req, res, next) {
+  if (tokenAuthed(req) || (elaineScopedRoute(req) && elaineScopedAuthed(req))) return next()
+  unauthorized(res, { error: 'Unauthorized' })
+}
+
+const elaine = process.env.AGENT_OFFICE_ELAINE === '1'
+  ? createElaineGateway({ url: process.env.AGENT_OFFICE_ELAINE_URL, token: readElaineToken(), beta: process.env.AGENT_OFFICE_ELAINE_BETA || undefined })
+  : createElaineGateway({})
+
+const approvals = createApprovalStore({ file: join(RUNTIME_DIR, 'approvals.json') })
 
 // What the server writes: 32 random bytes as 64 lowercase hex digits
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/
@@ -1841,7 +1891,7 @@ app.use((req, res, next) => {
     return res.status(403).json({ error: 'Tailscale Funnel is not supported: use tailscale serve (tailnet only)' })
   }
   if (!isRemoteRequest(req)) return next()
-  if (remoteAuthed(req)) return next()
+  if (remoteAuthed(req) || (elaineScopedRoute(req) && elaineScopedAuthed(req))) return next()
   // Only the built UI's files go without a token; anything they do not hold is a 401
   if (remoteStatic && (req.method === 'GET' || req.method === 'HEAD')) {
     return remoteStatic(req, res, () => unauthorized(res, { error: 'Unauthorized: this office answers its proxy name only with a token' }))
@@ -2469,6 +2519,107 @@ function queuePromptFromChat(req, res, { sender, text, mention, found }) {
   return res.json({ ok: true, queued: { sessionId: session.id, id: added.item.id, position: added.position } })
 }
 
+/** Why a forward was refused, from a fixed set of literal keys. */
+function elaineWhy(status, usage) {
+  switch (status) {
+    case 'busy': return t('server.system.elaine_busy', usage)
+    case 'daily-limit': return t('server.system.elaine_daily_limit', usage)
+    case 'rate-limit': return t('server.system.elaine_rate_limit')
+    case 'too-long': return t('server.system.elaine_too_long')
+    case 'empty': return t('server.system.elaine_empty')
+    default: return t('server.system.elaine_disabled')
+  }
+}
+
+/**
+ * Pass a stored chat line to Elaine and say in the chat what happened:
+ * received (not signed in: not forwarded), forwarded, or failed with a
+ * reason. Fire and forget; never throws, never logs the text.
+ */
+function forwardToElaine(req, { sender, text, messageId }) {
+  if (!elaine.enabled || !elaineBody(text)) return
+  if (!mayQueuePrompt(req)) {
+    systemLine(t('server.system.elaineNotSignedIn'))
+    return
+  }
+  elaine.forward({ sender, text, messageId }).then(r => {
+    if (r.status === 'duplicate') { systemLine(t('server.system.elaineDuplicate')); return }
+    if (r.status === 'forwarded') {
+      const u = r.usage
+      systemLine(t('server.system.elaineForwarded', { today: u.today, maxPerDay: u.maxPerDay, running: u.running, maxConcurrent: u.maxConcurrent }) + (r.sessionUrl ? ` ${r.sessionUrl}` : ''))
+      console.log(`[elaine] forwarded message ${messageId}`)
+      return
+    }
+    const why = r.status === 'failed' ? t('server.system.elaineFailedWhy', { reason: r.reason ?? '?' }) : elaineWhy(r.status, r.usage ?? {})
+    systemLine(t('server.system.elaineNotForwarded', { why }))
+    console.warn(`[elaine] not forwarded message ${messageId}: ${r.status}${r.reason ? ` (${r.reason})` : ''}`)
+  }).catch(() => systemLine(t('server.system.elaineNotForwarded', { why: '?' })))
+}
+
+// ---------------------------------------------------------------------------
+// Approval cards (server/approvals.js, docs/rencana-gerbang-elaine.md §5)
+//
+//   POST /approval        office token (Elaine's cloud session, via the network
+//                         secret): make a card for a risky action, then end the turn
+//   GET  /approvals       office page (UI token) or token: the cards
+//   POST /approval/:id    {decision: approve|deny, actionHash}: only the
+//                         signed-in office page (mayQueuePrompt: the UI token,
+//                         and online also X-Office-Login from nginx and a
+//                         loopback peer). Approve starts the follow-up task for
+//                         exactly the card's action text; a card works once.
+// ---------------------------------------------------------------------------
+
+app.post('/approval', requireTokenOrElaine, (req, res) => {
+  const body = req.body ?? {}
+  let { action } = body
+  if (body.kind === 'attach-repo') {
+    // Only a repository that needs a card gets one, and the action is built here
+    if (repoAccess(body.repo) !== 'card') return res.status(400).json({ error: 'repo needs no card or is not one of the office repositories' })
+    action = `add_repo ${String(body.repo).trim().split('/').pop()}`
+  }
+  const made = approvals.create({ kind: body.kind, action, summary: body.summary, impact: body.impact })
+  if (!made.ok) return res.status(made.reason === 'full' ? 429 : 400).json({ error: `card not made: ${made.reason}` })
+  systemLine(t('server.system.approvalCard', { summary: made.card.summary }))
+  console.log(`[approval] card ${made.card.id.slice(0, 8)} (${made.card.kind})`)
+  res.json({ ok: true, id: made.card.id, expiresAt: made.card.expiresAt })
+})
+
+app.get('/approvals', requireUi, (_req, res) => {
+  res.json({ cards: approvals.list() })
+})
+
+app.post('/approval/:id', requireUi, (req, res) => {
+  // The UI token only (the page's own): the office token belongs to hooks, scripts and Elaine herself, who must never approve her own card
+  if (!uiTokenMatches(bearerToken(req)) || !mayQueuePrompt(req)) {
+    systemLine(t('server.system.approvalNotSignedIn'))
+    console.warn('[approval] refused a decision: not the signed-in office page')
+    return unauthorized(res, { error: 'Answering a card needs the signed-in office page' })
+  }
+  const { decision, actionHash: hash } = req.body ?? {}
+  const done = approvals.decide(req.params.id, decision, hash)
+  if (!done.ok) {
+    const status = done.reason === 'unknown' ? 404 : done.reason === 'expired' ? 410 : done.reason === 'used' ? 409 : 400
+    if (done.reason === 'used' || done.reason === 'expired') systemLine(t('server.system.approvalUnusable', { reason: done.reason }))
+    return res.status(status).json({ error: `card not answered: ${done.reason}` })
+  }
+  const card = done.card
+  if (decision === 'deny') {
+    systemLine(t('server.system.approvalDenied', { summary: card.summary }))
+    return res.json({ ok: true, card })
+  }
+  // Approved: the follow-up task carries the card's own action text and nothing a client sent
+  elaine.forward({ sender: 'Boss', text: `disetujui: kerjakan persis tindakan berikut dan tidak yang lain.\n[kartu ${card.id}] ${card.action}`, messageId: card.id.slice(0, 8) }).then(r => {
+    if (r.status === 'forwarded') {
+      systemLine(t('server.system.approvalApproved', { summary: card.summary }) + (r.sessionUrl ? ` ${r.sessionUrl}` : ''))
+      return res.json({ ok: true, card })
+    }
+    // Could not start: the card goes back to pending so a second click can try again
+    approvals.reopen(card.id)
+    systemLine(t('server.system.approvalNotStarted', { why: r.status === 'failed' ? t('server.system.elaineFailedWhy', { reason: r.reason ?? '?' }) : elaineWhy(r.status, r.usage ?? {}) }))
+    return res.status(r.status === 'disabled' ? 409 : 503).json({ error: `follow-up not started: ${r.status}` })
+  }).catch(() => { approvals.reopen(card.id); res.status(503).json({ error: 'follow-up not started' }) })
+})
+
 // ---------------------------------------------------------------------------
 // Chat — user messages from the office UI
 // ---------------------------------------------------------------------------
@@ -2522,6 +2673,10 @@ app.post('/chat', (req, res) => {
 
   // Broadcast to all WS clients
   broadcast({ type: 'chat_message', ...msg })
+
+  // A plain line goes on to Elaine (off by default), after it is stored and
+  // shown, so a failed forward never loses it
+  forwardToElaine(req, { sender: msg.sender, text: msg.text, messageId: msg.id })
 
   // Smart notification — ping when "claude" or "@claude" is mentioned
   if (/claude/i.test(text)) {
@@ -3005,9 +3160,22 @@ app.post('/settings', requireUi, (req, res) => {
  * recipient's session can pick it up like last-chat.
  * Needs the bearer token: this speaks as an agent and writes to another agent's inbox.
  */
-app.post('/chat/reply', requireToken, (req, res) => {
-  const result = sendAgentMessage(req.body ?? {})
+app.post('/chat/reply', requireTokenOrElaine, (req, res) => {
+  const body = { ...(req.body ?? {}) }
+  // The Elaine-only credential speaks as Elaine to the general chat, nothing else
+  if (!tokenAuthed(req)) { body.sender = 'Elaine'; delete body.recipient; delete body.senderId; delete body.replyTo }
+  // Control and bidi characters never reach a chat line's sender
+  if (typeof body.sender === 'string') body.sender = body.sender.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()
+  // A long answer from Elaine to the general chat goes out in numbered parts
+  // instead of being cut at 2000 characters (at most 10 parts)
+  const fromElaine = /^elaine$/i.test(String(body.sender ?? '').trim()) && !body.recipient
+  const parts = fromElaine && typeof body.text === 'string' && body.text.length > 2000 ? splitReply(body.text) : null
+  if (parts && parts.length > 10) return res.status(413).json({ error: 'Answer too long: send a summary and a link' })
+  const result = sendAgentMessage(parts ? { ...body, text: parts[0] } : body)
   if (result.error) return res.status(result.status).json({ error: result.error })
+  if (parts) for (const part of parts.slice(1)) sendAgentMessage({ ...body, text: part })
+  // Only her final answer (final: true) ends one running cloud session; a progress note does not free a slot
+  if (/^elaine$/i.test(String(body.sender ?? '').trim()) && body.final === true) elaine.noteReply()
   res.json({ ok: true, id: result.msg.id, recipient: result.to, delivered: !!result.recipientAgent })
 })
 
