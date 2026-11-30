@@ -49,6 +49,7 @@ import {
 import { loadOrCreateLanCert } from './lan-cert.js'
 import { translateFor, TOOLS } from './tools/index.js'
 import { createRecap, recapLine, isRecapDate, localDate } from './recap.js'
+import { createUsage, parseDays } from './usage.js'
 import { setLanguage, getLanguage, hasLanguage, languages, t } from './i18n.js'
 import { toolFromStatus, topicOf, nameIn, isMachinePrompt, promptAgentId, handbackFacts } from '../shared/activity.js'
 import { createPromptQueue, parseMention, resolveMention, mentionName, MARKER_DIR_NAME, MAX_PROMPT_LEN, MAX_QUEUED_PER_SESSION } from './prompt-queue.js'
@@ -1872,6 +1873,8 @@ app.options('*', (_req, res) => res.sendStatus(204))
 // The end-of-day recap (server/recap.js): per-day counts in chat.db, noted
 // from processEvent, relaySignals, the incident commands and POST /status
 const recap = createRecap(db)
+// Tokens and cost per WIB day (server/usage.js), fed by the same status reports
+const usage = createUsage(db)
 
 /**
  * Run one recap note. Why the try/catch: the recap is a side tally — a full
@@ -1884,7 +1887,10 @@ function noteRecap(fn) {
 
 // Payroll / electricity / memory: POST /status + GET /status (server/status.js),
 // fed by the Claude Code status line and keyed by the same session ids as `sessions`
-const status = mountStatus(app, { requireToken, broadcast, staleMs: STALE_AGENT_MS, sessions, onSessionStatus: (sessionId, cost) => noteRecap(() => recap.cost(sessionId, cost)) })
+const status = mountStatus(app, { requireToken, broadcast, staleMs: STALE_AGENT_MS, sessions, onSessionStatus: (sessionId, cost, context) => {
+  noteRecap(() => recap.cost(sessionId, cost))
+  noteRecap(() => usage.note(sessionId, { input: context?.input, output: context?.output, cost }))
+} })
 
 /**
  * A permission was answered from the office: the session's hand comes down
@@ -2926,6 +2932,19 @@ app.get('/recap', (req, res) => {
   const date = req.query.date === undefined ? localDate(Date.now()) : req.query.date
   if (!isRecapDate(date)) return res.status(400).json({ error: 'date must be YYYY-MM-DD' })
   res.json({ ...recap.get(date), today: date === localDate(Date.now()) })
+})
+
+/**
+ * GET /usage/daily?days=30 — tokens and cost per day (server/usage.js), the
+ * last `days` days (1-90, default 30) in Asia/Jakarta time, oldest first.
+ * Needs the office token (bearer or signature), unlike the open counts of
+ * /recap: it is a record of spend. Numbers only, an estimate (`estimated`).
+ */
+app.get('/usage/daily', requireToken, (req, res) => {
+  const days = parseDays(req.query.days)
+  if (days === null) return res.status(400).json({ error: 'days must be a whole number from 1 to 90' })
+  res.setHeader('Cache-Control', 'no-store')
+  res.json(usage.daily(days))
 })
 
 /**
@@ -5143,6 +5162,7 @@ export {
   activity,
   processEvent,
   recap,
+  usage,
   sendAgentMessage,
   sweepStale,
   broadcast,
