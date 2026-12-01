@@ -52,7 +52,8 @@
  * session is only seen through ingest.
  *
  * Sensitive repos (Private-Vault and AGENT_OFFICE_SENSITIVE_REPOS) are stored
- * and returned as `private`: the name never reaches the table.
+ * as `private` and masked again when read (repo and agent labels): the list
+ * applies to what is read, not only to later ingests.
  *
  * So every figure is an estimate (`estimated: true` in the response), not a
  * bill. The table holds session ids and numbers, never text.
@@ -256,13 +257,19 @@ export function createUsage(db, { now = () => Date.now(), sensitive = sensitiveS
       sl.set(r.date, a)
     }
     const ing = new Map(stmtIngDay.all(start, end).map(r => [r.date, r]))
+    // Sensitive names are masked again on read, so a name stored before the
+    // list grew (or as an agent label) still never leaves
     const group = stmt => {
       const m = new Map()
       for (const r of stmt.all(start, end)) {
         const list = m.get(r.date) ?? []
-        list.push([r.label, r.tokens])
+        const label = sensitive.has(sensKey(r.label)) ? PRIVATE_LABEL : r.label
+        const same = list.find(x => x[0] === label)
+        if (same) same[1] += r.tokens
+        else list.push([label, r.tokens])
         m.set(r.date, list)
       }
+      for (const list of m.values()) list.sort((a, b) => b[1] - a[1])
       return m
     }
     const byAgent = group(stmtByAgent), byRepo = group(stmtByRepo), byModel = group(stmtByModel)

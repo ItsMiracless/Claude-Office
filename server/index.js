@@ -1857,7 +1857,9 @@ const eventJsonBody = express.json({ limit: EVENT_JSON_LIMIT, verify: captureRaw
 // the translators (server/tools) read only the fields they need.
 const TOOL_JSON_LIMIT = '1mb'
 const toolJsonBody = express.json({ limit: TOOL_JSON_LIMIT, verify: captureRaw })
-// POST /usage/ingest: up to 500 rows of ~200 bytes of numbers and labels
+// POST /usage/ingest: up to 500 rows of ~200 bytes of numbers and labels. Only a
+// request with a valid bearer token gets this size; any other is parsed at the
+// small default limit, so nobody unauthenticated makes the server buffer 256 KiB
 const ingestJsonBody = express.json({ limit: '256kb', verify: captureRaw })
 
 /**
@@ -1901,7 +1903,7 @@ app.use((req, res, next) => {
   unauthorized(res, { error: 'Unauthorized: this office answers its proxy name only with a token' })
 })
 
-app.use((req, res, next) => (req.path === '/event' ? eventJsonBody : req.path === '/usage/ingest' ? ingestJsonBody : req.path.startsWith('/hook/') ? toolJsonBody : jsonBody)(req, res, next))
+app.use((req, res, next) => (req.path === '/event' ? eventJsonBody : req.path === '/usage/ingest' ? (tokenMatches(bearerToken(req)) ? ingestJsonBody : jsonBody) : req.path.startsWith('/hook/') ? toolJsonBody : jsonBody)(req, res, next))
 
 // CORS for local dev — only allow known localhost origins
 app.use((req, res, next) => {

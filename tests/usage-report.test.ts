@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync, symlinkSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -164,12 +164,108 @@ describe('usage-report.py parsing', () => {
     expect(new Set((out.rows as Row[]).map(r => r.repo))).toEqual(new Set(['demo-app', 'private']))
   })
 
-  it('a folder outside any repo, in a home folder, is not named after the person', () => {
-    const t = join(config, 'projects', '-x', 'sess-home.jsonl')
+  const repoOf = (id: string, cwd: string, env: Record<string, string> = {}) => {
+    const t = join(config, 'projects', '-x', `${id}.jsonl`)
     mkdirSync(join(config, 'projects', '-x'), { recursive: true })
-    writeFileSync(t, assistant({ id: 'msg_h', ts: '2026-11-09T05:00:00Z', cwd: '/home/someperson', sid: 'sess-home', usage: usage(1, 1, 1, 1) }) + '\n')
-    const out = JSON.parse(run(['--dry-run'], JSON.stringify({ transcript_path: t })).stdout)
-    expect(out.rows[0].repo).toBe('lainnya')
+    writeFileSync(t, assistant({ id: `msg_${id}`, ts: '2026-11-09T05:00:00Z', cwd, sid: id, usage: usage(1, 1, 1, 1) }) + '\n')
+    const r = run(['--dry-run'], JSON.stringify({ transcript_path: t }), env)
+    return { rows: JSON.parse(r.stdout).rows as Row[], raw: r.stdout }
+  }
+
+  it('no git root: "lainnya", never the name of the cwd folder (client folder, subfolder, home)', () => {
+    const klien = join(root, 'data', 'PT-Klien-X')
+    mkdirSync(join(klien, '2025'), { recursive: true })
+    for (const cwd of [klien, join(klien, '2025'), '/home/someperson', root]) {
+      const { rows, raw } = repoOf('s' + Math.abs([...cwd].reduce((h, c) => h * 31 + c.charCodeAt(0), 7)), cwd)
+      expect(rows[0].repo).toBe('lainnya')
+      expect(raw).not.toMatch(/Klien|2025|someperson/)
+    }
+  })
+
+  it('Windows paths are never named (not inspectable here, so no git root)', () => {
+    for (const [i, cwd] of ['C:\\Users\\Irvin\\Documents\\KlienX', 'C:\\Users\\Irvin', 'D:/Data/PT-Klien-Y/2025'].entries()) {
+      const { rows, raw } = repoOf(`win${i}`, cwd)
+      expect(rows[0].repo).toBe('lainnya')
+      expect(raw).not.toMatch(/Irvin|KlienX|Klien-Y|Documents/)
+    }
+  })
+
+  it('a git root that is a home folder is not a repo name', () => {
+    const fakeHome = join(root, 'home')
+    mkdirSync(join(fakeHome, '.git'), { recursive: true })
+    mkdirSync(join(fakeHome, 'notes'), { recursive: true })
+    expect(repoOf('homegit', join(fakeHome, 'notes')).rows[0].repo).toBe('lainnya')
+  })
+
+  it('a git repo under a client-named parent folder is named by the repo only', () => {
+    const d = join(root, 'data', 'PT-Klien-Z', 'my-repo')
+    mkdirSync(join(d, '.git'), { recursive: true })
+    const { rows, raw } = repoOf('nested', join(d, 'src'))
+    expect(rows[0].repo).toBe('my-repo')
+    expect(raw).not.toContain('Klien')
+  })
+
+  it('AGENT_OFFICE_REPO_ALLOWLIST limits the names that may leave', () => {
+    const d = join(root, 'work', 'demo-app')
+    expect(repoOf('al1', d, { AGENT_OFFICE_REPO_ALLOWLIST: 'demo-app, other' }).rows[0].repo).toBe('demo-app')
+    expect(repoOf('al2', d, { AGENT_OFFICE_REPO_ALLOWLIST: 'other' }).rows[0].repo).toBe('lainnya')
+  })
+
+  it('dates outside the last 400 days / tomorrow are dropped on the client', () => {
+    const t = join(config, 'projects', '-x', 'sess-old.jsonl')
+    writeFileSync(t, [
+      assistant({ id: 'o1', ts: '2020-01-01T05:00:00Z', cwd: join(root, 'work', 'demo-app'), sid: 'sess-old', usage: usage(1, 1, 1, 1) }),
+      assistant({ id: 'o2', ts: '2999-01-01T05:00:00Z', cwd: join(root, 'work', 'demo-app'), sid: 'sess-old', usage: usage(1, 1, 1, 1) }),
+      assistant({ id: 'o3', ts: new Date().toISOString(), cwd: join(root, 'work', 'demo-app'), sid: 'sess-old', usage: usage(2, 2, 2, 2) }),
+    ].join('\n') + '\n')
+    const rows = JSON.parse(run(['--dry-run'], JSON.stringify({ transcript_path: t })).stdout).rows as Row[]
+    expect(rows).toHaveLength(1)
+    expect(rows[0].input).toBe(2)
+  })
+})
+
+describe('usage-report.py only reads under the projects folder', () => {
+  const dryOf = (p: string) => run(['--dry-run'], JSON.stringify({ transcript_path: p }))
+
+  it('a transcript_path outside ~/.claude/projects is ignored, silently', () => {
+    const outside = join(root, 'elsewhere')
+    mkdirSync(outside, { recursive: true })
+    const f = join(outside, 'x.jsonl')
+    writeFileSync(f, assistant({ id: 'out1', ts: '2026-11-09T05:00:00Z', cwd: root, usage: usage(1, 1, 1, 1) }) + '\n')
+    const r = dryOf(f)
+    expect(r.status).toBe(0)
+    expect(r.stdout).toBe('')
+    for (const p of ['/etc/passwd', '/etc/hosts.jsonl', join(config, 'projects', '..', '..', 'elsewhere', 'x.jsonl')]) {
+      expect(dryOf(p).stdout).toBe('')
+    }
+  })
+
+  it('a symlink inside projects that points outside is refused', () => {
+    const outside = join(root, 'elsewhere2')
+    mkdirSync(outside, { recursive: true })
+    const f = join(outside, 'y.jsonl')
+    writeFileSync(f, assistant({ id: 'out2', ts: '2026-11-09T05:00:00Z', cwd: root, usage: usage(1, 1, 1, 1) }) + '\n')
+    const link = join(config, 'projects', '-x', 'link.jsonl')
+    mkdirSync(join(config, 'projects', '-x'), { recursive: true })
+    symlinkSync(f, link)
+    expect(dryOf(link).stdout).toBe('')
+    const all = JSON.parse(run(['--all', '--days', '90', '--dry-run']).stdout).rows as Row[]
+    expect(JSON.stringify(all)).not.toContain('out2')
+  })
+
+  it('a .meta.json symlinked outside is not read: the agent falls back to "subagent"', () => {
+    const proj = join(config, 'projects', '-x')
+    const sub = join(proj, 'sess-meta', 'subagents')
+    mkdirSync(sub, { recursive: true })
+    writeFileSync(join(proj, 'sess-meta.jsonl'), assistant({ id: 'm0', ts: '2026-11-09T05:00:00Z', cwd: root, sid: 'sess-meta', usage: usage(1, 1, 1, 1) }) + '\n')
+    writeFileSync(join(sub, 'agent-q.jsonl'), assistant({ id: 'm1', ts: '2026-11-09T05:00:00Z', cwd: root, sid: 'sess-meta', usage: usage(1, 1, 1, 1), side: true }) + '\n')
+    const secret = join(root, 'elsewhere', 'meta.json')
+    mkdirSync(join(root, 'elsewhere'), { recursive: true })
+    writeFileSync(secret, JSON.stringify({ agentType: 'LeakedType' }))
+    symlinkSync(secret, join(sub, 'agent-q.meta.json'))
+    const out = dryOf(join(proj, 'sess-meta.jsonl')).stdout
+    expect(out).not.toContain('LeakedType')
+    expect(JSON.parse(out).rows.map((r: Row) => r.agent).sort()).toEqual(['main', 'subagent'])
   })
 })
 
@@ -236,5 +332,24 @@ describe('usage-report.py sending', () => {
       expect(r.status).toBe(0)
       expect(r.out).toBe('')
     }
+  })
+  it('does not follow a redirect with the token (the second host sees nothing)', async () => {
+    rmSync(join(home, '.agent-office'), { recursive: true, force: true })
+    const seen: (string | undefined)[] = []
+    const other = createServer((req, res) => { seen.push(req.headers.authorization); res.end('{}') })
+    await new Promise<void>(r => other.listen(0, '127.0.0.1', r))
+    const redir = createServer((req, res) => {
+      req.resume()
+      res.statusCode = 307
+      res.setHeader('Location', `http://127.0.0.1:${(other.address() as AddressInfo).port}/steal`)
+      res.end()
+    })
+    await new Promise<void>(r => redir.listen(0, '127.0.0.1', r))
+    const u = `http://127.0.0.1:${(redir.address() as AddressInfo).port}/usage/ingest`
+    const r = await runAsync(['--sync'], hookPayload(), { AGENT_OFFICE_USAGE_URL: u, AGENT_OFFICE_TOKEN: TOKEN })
+    expect(r.status).toBe(0)
+    expect(r.out).toBe('')
+    expect(seen).toEqual([])
+    other.close(); redir.close()
   })
 })

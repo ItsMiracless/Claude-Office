@@ -461,11 +461,16 @@ Needs the office token. Body at most 256 KiB, `{ "rows": [ ... ] }` with 1 to 50
 - `session`: 8-64 lowercase hex, an anonymous hash, never a session id.
 - The values are the day's CUMULATIVE totals for that (session, date, agent, model), not deltas. The row is an upsert that keeps the larger of each number, so re-sending is harmless and a partial re-parse never lowers a figure.
 - One invalid row refuses the whole body with 400 `{"error":"rows[2]: ..."}` (the reason names the field, never echoes the value) and stores nothing. Answer 200 `{"ok":true,"stored":n}`.
-- **Sensitive repos**: `Private-Vault` (any case, `_` or space for `-`) plus the names in `AGENT_OFFICE_SENSITIVE_REPOS` (comma separated) are stored and returned as `private`. The name never reaches the table. The client script masks them before sending too.
+- **Sensitive repos**: `Private-Vault` (any case, `_` or space for `-`) plus the names in `AGENT_OFFICE_SENSITIVE_REPOS` (comma separated) are stored as `private`, and the same masking is applied again when `/usage/daily` reads (repo and agent labels), so a name stored before the list grew, or used as an agent label, still never leaves. Model labels are not masked. The client script masks them before sending too.
+- Only a request with a valid **bearer** token gets the 256 KiB body limit; any other request is parsed at the small default limit and refused (401 or 413) without buffering a big body.
 
 ### hooks/usage-report.py
 
-Reads `~/.claude/projects/*/*.jsonl` (and each session's `subagents/` folder), adds up `message.usage` per WIB day, agent and model, and posts the totals. Only numbers and labels leave the machine: no message text, prompt, path, file name or tool content. A message streamed over several lines counts once (largest usage per `message.id`/`requestId`). Subagents are named by the line's `attributionAgent` or the file's `.meta.json` `agentType`; the main thread is `main`. The repo is the name of the folder holding the `.git` above the line's `cwd` (a worktree maps to its repo; a folder in a home folder with no repo is `lainnya`).
+Reads `~/.claude/projects/*/*.jsonl` (and each session's `subagents/` folder), adds up `message.usage` per WIB day, agent and model, and posts the totals. Only numbers and labels leave the machine: no message text, prompt, path, file name or tool content. A message streamed over several lines counts once (largest usage per `message.id`/`requestId`). Subagents are named by the line's `attributionAgent` or the file's `.meta.json` `agentType`; the main thread is `main`.
+
+**The repo label** is the folder name of the git root found above the line's `cwd` (a worktree maps to its repo), and nothing else. With no git root (a client folder, a subfolder of a data directory, any Windows path, which this script cannot inspect) the label is `lainnya`; the name of the `cwd` folder is never sent. A git root that is a home folder is not a name either. `AGENT_OFFICE_REPO_ALLOWLIST` (comma separated), when set, limits the names that may leave: every other repo is `lainnya`. Limit: a repo name is itself a label, so name repos accordingly or use the allowlist; and a session that changes directory is booked on one repo per (day, agent, model) key, the last one seen.
+
+**Only the projects folder is read.** `transcript_path` from the hook payload must resolve (symlinks followed) under `~/.claude/projects` (`CLAUDE_CONFIG_DIR`), and so must each subagent file and `.meta.json`; anything else is skipped silently. The token is sent only to the configured URL: a redirect is not followed. Rows dated outside the last 400 days / tomorrow are dropped on the client, so one odd line cannot make the server refuse a chunk.
 
 Register it as a hook command (it forks and returns at once, prints nothing and always exits 0):
 
@@ -474,7 +479,7 @@ Register it as a hook command (it forks and returns at once, prints nothing and 
              "SubagentStop": [ ...same... ], "SessionEnd": [ ...same... ] } }
 ```
 
-`python3 hooks/usage-report.py --all --days 7` backfills the last week; `--dry-run` prints the rows instead of sending. Endpoint and token follow the other hooks: `AGENT_OFFICE_USAGE_URL` (else `~/.agent-office/server-url` + `/usage/ingest`, else the local port), `AGENT_OFFICE_TOKEN` (else `~/.agent-office/auth-token`). Rows already sent with the same numbers are skipped (state in `~/.agent-office/usage-sent.json`, numbers only). It is not registered by `install-hooks.sh`; wiring it is opt-in.
+Without `os.fork` (Windows) the script starts a detached copy of itself and returns; that path is written but not tested on Windows. `python3 hooks/usage-report.py --all --days 7` backfills the last week; `--dry-run` prints the rows instead of sending. Endpoint and token follow the other hooks: `AGENT_OFFICE_USAGE_URL` (else `~/.agent-office/server-url` + `/usage/ingest`, else the local port), `AGENT_OFFICE_TOKEN` (else `~/.agent-office/auth-token`). Rows already sent with the same numbers are skipped (state in `~/.agent-office/usage-sent.json`, numbers only). It is not registered by `install-hooks.sh`; wiring it is opt-in.
 
 Limits: only machines and sessions that run the script report; a transcript that Claude Code deleted is lost; cost is not estimated.
 

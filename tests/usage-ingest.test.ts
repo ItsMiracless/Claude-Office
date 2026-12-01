@@ -155,6 +155,24 @@ describe('sensitive repos', () => {
   })
 })
 
+describe('masking on read', () => {
+  it('a name stored before the sensitive list grew, and an agent label, are masked when read', () => {
+    const db = new Database(':memory:')
+    const before = createUsage(db, { now: () => NOON_WIB, sensitive: new Set() })
+    before.ingest({ rows: [
+      row({ repo: 'client-x', agent: 'client-x' }),
+      row({ repo: 'public-app', agent: 'main', session: 'bbbbbbbbbbbbbbbb' }),
+      row({ repo: 'Client_X', agent: 'main', session: 'cccccccccccccccc' }),
+    ] })
+    const after = createUsage(db, { now: () => NOON_WIB, sensitive: sensitiveSet('client-x') })
+    const d = after.daily(1).days[0]
+    expect(d.byRepo!.map(r => r.repo).sort()).toEqual(['private', 'public-app'])
+    expect(d.byRepo!.find(r => r.repo === 'private')!.tokens).toBe(2 * 1350)
+    expect(d.byAgent!.map(a => a.agent).sort()).toEqual(['main', 'private'])
+    expect(JSON.stringify(d).toLowerCase()).not.toContain('client')
+  })
+})
+
 describe('HTTP', () => {
   let office: Office
   beforeAll(async () => { office = await loadOffice({ env: { AGENT_OFFICE_SENSITIVE_REPOS: 'secret-proj' } }) })
@@ -167,6 +185,13 @@ describe('HTTP', () => {
   it('needs the token', async () => {
     expect((await post({ rows: [row()] }, null)).status).toBe(401)
     expect((await post({ rows: [row()] }, 'nope')).status).toBe(401)
+  })
+
+  it('an unauthenticated big body is never accepted or buffered at the ingest size', async () => {
+    const r = await post({ rows: Array.from({ length: 1000 }, () => row()) }, null)
+    expect([401, 413]).toContain(r.status)
+    const g = await request(office.server.app).get('/usage/daily?days=1').set('Authorization', `Bearer ${office.server.AUTH_TOKEN}`)
+    expect(g.body.days[0]).not.toHaveProperty('byAgent')
   })
 
   it('400 on a bad row, with the reason and no echo of the value', async () => {
