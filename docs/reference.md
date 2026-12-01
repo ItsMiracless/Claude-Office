@@ -408,14 +408,23 @@ The office persists one small row per day in `chat.db` (`daily_stats`, `server/r
 
 ## Token usage per day
 
-`GET /usage/daily?days=30` returns the tokens and cost the office saw per day (`server/usage.js`, table `daily_session_usage` in `chat.db`). It needs the office token (bearer or signature), unlike the open counts of `/recap`, because it is a record of spend. `days` is a whole number from 1 to 90 (default 30); anything else is a 400.
+`GET /usage/daily?days=30` returns the tokens and cost the office saw per day (`server/usage.js`). It needs the office token (bearer or signature), unlike the open counts of `/recap`, because it is a record of spend. `days` is a whole number from 1 to 90 (default 30); anything else is a 400.
+
+Two sources feed it, and a day adds both:
+
+1. **The status line** (`POST /status`, table `daily_session_usage`): a session's cumulative input/output/cost, booked as growth per day. Only interactive sessions whose status line reaches the office.
+2. **The transcript report** (`POST /usage/ingest`, table `usage_ingest`, sent by `hooks/usage-report.py`): every session, local or cloud, in every repo, main thread and subagents, with the cache split and a breakdown by agent, repo and model.
 
 ```json
 {
   "tz": "Asia/Jakarta",
   "estimated": true,
   "days": [
-    { "date": "2026-11-09", "input": 1250000, "output": 84000, "costUsd": 12.34 }
+    { "date": "2026-11-09", "input": 1250000, "output": 84000, "costUsd": 12.34,
+      "cacheRead": 31000000, "cacheWrite": 900000,
+      "byAgent": [{ "agent": "main", "tokens": 30000000 }, { "agent": "general-purpose", "tokens": 3000000 }],
+      "byRepo":  [{ "repo": "demo-app", "tokens": 31000000 }, { "repo": "private", "tokens": 2000000 }],
+      "byModel": [{ "model": "claude-sonnet-5-5", "tokens": 33000000 }] }
   ]
 }
 ```
@@ -423,15 +432,56 @@ The office persists one small row per day in `chat.db` (`daily_stats`, `server/r
 | Field | Meaning |
 |---|---|
 | `tz` | always `Asia/Jakarta` (WIB, UTC+7): a day starts at 00:00 WIB whatever time zone the server runs in |
-| `estimated` | always `true`: the figures come from status-line reports, not from a bill |
+| `estimated` | always `true`: not a bill |
 | `days` | exactly `days` entries, oldest first, today last; a day with nothing noted is zeros |
 | `date` | `YYYY-MM-DD` in WIB |
-| `input` / `output` | tokens, as `context_window.total_input_tokens` / `total_output_tokens` of the status line |
-| `costUsd` | the status line's cumulative session cost, same rule as the recap's payroll |
-| `cacheRead` / `cacheWrite` | optional, omitted today: the status line does not split cache tokens. A client treats a missing field as "unknown", not zero |
-| `byAgent` | optional `[{ "agent": string, "tokens": number, "costUsd": number }]`, omitted today: the status line is per session |
+| `input` / `output` | tokens, both sources added (no double count, see below). `input` is the uncached input |
+| `costUsd` | the status line's session cost only. This office keeps no price table and a transcript has no cost, so a session seen only through ingest adds no cost: read it as a lower bound |
+| `cacheRead` / `cacheWrite` | present only on a day that has ingest data (the status line has no cache split). Absent means unknown, not zero |
+| `byAgent` / `byRepo` / `byModel` | present only on a day that has ingest data: `[{ agent \| repo \| model, tokens }]`, largest first. `tokens` is input + output + cacheRead + cacheWrite. They cover ingest sessions only, so their sum can be less than the day's total (status-line-only sessions have no breakdown) |
 
-Counting works like the recap's payroll: each status report carries the session's cumulative totals, and a day's figure is the growth of those totals that day, summed over sessions, so a session running past midnight books only its after-midnight growth on the new day. A lower reading never takes anything back. Limits: only sessions whose status line reaches the office are counted (plugin installs and `claude -p` send none), and a session first seen after the table existed counts its whole total on its first day. The table holds session ids and numbers, no text, and the response carries neither ids nor names.
+A day without ingest has exactly the fields it had before (`date`, `input`, `output`, `costUsd`), so older clients keep working.
+
+**No double counting.** On a given date, a status-line session whose hashed id (`sha256(session id)`, first 16 hex, the same value the client sends as `session`) has ingest rows that date gives its tokens to ingest (the transcript covers it, subagents included) and keeps only its cost. Every other status-line session still counts as before.
+
+**Status-line counting** works like the recap's payroll: a day's figure is the growth of each session's cumulative totals that day, so a session running past midnight books only its after-midnight growth. A lower reading never takes anything back. A session first seen after the table existed counts its whole total on its first day.
+
+### POST /usage/ingest
+
+Needs the office token. Body at most 256 KiB, `{ "rows": [ ... ] }` with 1 to 500 rows:
+
+```json
+{ "rows": [ { "date": "2026-11-09", "repo": "demo-app", "agent": "main", "model": "claude-sonnet-5-5",
+              "input": 100, "output": 50, "cacheRead": 1000, "cacheWrite": 200, "session": "0123456789abcdef" } ] }
+```
+
+- `date`: a real `YYYY-MM-DD` (WIB), from 400 days ago to tomorrow.
+- `repo`, `agent`, `model`: 1-64 characters of `A-Z a-z 0-9 . _ : -` (so no path, no space). `agent` is the subagent type or `main`; `repo` is the folder name only.
+- `input`, `output`, `cacheRead`, `cacheWrite`: whole numbers 0 to 100,000,000,000.
+- `session`: 8-64 lowercase hex, an anonymous hash, never a session id.
+- The values are the day's CUMULATIVE totals for that (session, date, agent, model), not deltas. The row is an upsert that keeps the larger of each number, so re-sending is harmless and a partial re-parse never lowers a figure.
+- One invalid row refuses the whole body with 400 `{"error":"rows[2]: ..."}` (the reason names the field, never echoes the value) and stores nothing. Answer 200 `{"ok":true,"stored":n}`.
+- **Sensitive repos**: `Private-Vault` (any case, `_` or space for `-`) plus the names in `AGENT_OFFICE_SENSITIVE_REPOS` (comma separated) are stored as `private`, and the same masking is applied again when `/usage/daily` reads (repo and agent labels), so a name stored before the list grew, or used as an agent label, still never leaves. Model labels are not masked. The client script masks them before sending too.
+- Only a request with a valid **bearer** token gets the 256 KiB body limit; any other request is parsed at the small default limit and refused (401 or 413) without buffering a big body.
+
+### hooks/usage-report.py
+
+Reads `~/.claude/projects/*/*.jsonl` (and each session's `subagents/` folder), adds up `message.usage` per WIB day, agent and model, and posts the totals. Only numbers and labels leave the machine: no message text, prompt, path, file name or tool content. A message streamed over several lines counts once (largest usage per `message.id`/`requestId`). Subagents are named by the line's `attributionAgent` or the file's `.meta.json` `agentType`; the main thread is `main`.
+
+**The repo label** is the folder name of the git root found above the line's `cwd` (a worktree maps to its repo), and nothing else. With no git root (a client folder, a subfolder of a data directory, any Windows path, which this script cannot inspect) the label is `lainnya`; the name of the `cwd` folder is never sent. A git root that is a home folder is not a name either. `AGENT_OFFICE_REPO_ALLOWLIST` (comma separated), when set, limits the names that may leave: every other repo is `lainnya`. Limit: a repo name is itself a label, so name repos accordingly or use the allowlist; and a session that changes directory is booked on one repo per (day, agent, model) key, the last one seen.
+
+**Only the projects folder is read.** `transcript_path` from the hook payload must resolve (symlinks followed) under `~/.claude/projects` (`CLAUDE_CONFIG_DIR`), and so must each subagent file and `.meta.json`; anything else is skipped silently. The token is sent only to the configured URL: a redirect is not followed. Rows dated outside the last 400 days / tomorrow are dropped on the client, so one odd line cannot make the server refuse a chunk.
+
+Register it as a hook command (it forks and returns at once, prints nothing and always exits 0):
+
+```json
+{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "python3 -I /path/to/hooks/usage-report.py" }] }],
+             "SubagentStop": [ ...same... ], "SessionEnd": [ ...same... ] } }
+```
+
+Without `os.fork` (Windows) the script starts a detached copy of itself and returns; that path is written but not tested on Windows. `python3 hooks/usage-report.py --all --days 7` backfills the last week; `--dry-run` prints the rows instead of sending. Endpoint and token follow the other hooks: `AGENT_OFFICE_USAGE_URL` (else `~/.agent-office/server-url` + `/usage/ingest`, else the local port), `AGENT_OFFICE_TOKEN` (else `~/.agent-office/auth-token`). Rows already sent with the same numbers are skipped (state in `~/.agent-office/usage-sent.json`, numbers only). It is not registered by `install-hooks.sh`; wiring it is opt-in.
+
+Limits: only machines and sessions that run the script report; a transcript that Claude Code deleted is lost; cost is not estimated.
 
 ## The office in plain words
 

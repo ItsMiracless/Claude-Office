@@ -61,7 +61,7 @@ export const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..
  * office-relay.py and opencode-plugin.js are what `install-hooks --tool <id>`
  * points other AI tools at (scripts/install-tool-hooks.mjs).
  */
-export const HOOK_FILES = ['agent-tracker.sh', 'agent-tracker.py', 'status-line.sh', 'install-hooks.sh', 'hooks.json', 'office-relay.py', 'opencode-plugin.js']
+export const HOOK_FILES = ['agent-tracker.sh', 'agent-tracker.py', 'status-line.sh', 'install-hooks.sh', 'hooks.json', 'office-relay.py', 'opencode-plugin.js', 'usage-report.py']
 
 /** Flags each command accepts (besides the global --port, --help and --version). */
 export const COMMAND_FLAGS = {
