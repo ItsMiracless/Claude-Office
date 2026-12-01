@@ -1857,6 +1857,8 @@ const eventJsonBody = express.json({ limit: EVENT_JSON_LIMIT, verify: captureRaw
 // the translators (server/tools) read only the fields they need.
 const TOOL_JSON_LIMIT = '1mb'
 const toolJsonBody = express.json({ limit: TOOL_JSON_LIMIT, verify: captureRaw })
+// POST /usage/ingest: up to 500 rows of ~200 bytes of numbers and labels
+const ingestJsonBody = express.json({ limit: '256kb', verify: captureRaw })
 
 /**
  * Requests the full-mode LAN gate let through (createLanFullApp, "The LAN
@@ -1899,7 +1901,7 @@ app.use((req, res, next) => {
   unauthorized(res, { error: 'Unauthorized: this office answers its proxy name only with a token' })
 })
 
-app.use((req, res, next) => (req.path === '/event' ? eventJsonBody : req.path.startsWith('/hook/') ? toolJsonBody : jsonBody)(req, res, next))
+app.use((req, res, next) => (req.path === '/event' ? eventJsonBody : req.path === '/usage/ingest' ? ingestJsonBody : req.path.startsWith('/hook/') ? toolJsonBody : jsonBody)(req, res, next))
 
 // CORS for local dev — only allow known localhost origins
 app.use((req, res, next) => {
@@ -3095,6 +3097,12 @@ app.get('/recap', (req, res) => {
  * Needs the office token (bearer or signature), unlike the open counts of
  * /recap: it is a record of spend. Numbers only, an estimate (`estimated`).
  */
+app.post('/usage/ingest', requireToken, (req, res) => {
+  const r = usage.ingest(req.body)
+  if (!r.ok) return res.status(400).json({ error: r.error })
+  res.json({ ok: true, stored: r.stored })
+})
+
 app.get('/usage/daily', requireToken, (req, res) => {
   const days = parseDays(req.query.days)
   if (days === null) return res.status(400).json({ error: 'days must be a whole number from 1 to 90' })
